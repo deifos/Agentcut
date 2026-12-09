@@ -1,5 +1,6 @@
 "use client";
 
+import { ChoiceSelect } from "@/components/ui/choice-select";
 import { LocalVoices } from "./LocalVoices";
 
 import { TooltipHint } from "@/components/ui/tooltip";
@@ -270,11 +271,11 @@ function SelectField<T extends string>({
   disabled?: boolean;
 }) {
   return (
-    <select
+    <ChoiceSelect
       className={inputClass}
       value={value ?? ""}
       disabled={disabled}
-      onChange={(event) => onCommit(event.target.value as T)}
+      onValueChange={(value) => onCommit(value as T)}
     >
       {value === undefined ? <option value="">—</option> : null}
       {options.map((option) => (
@@ -282,7 +283,7 @@ function SelectField<T extends string>({
           {option}
         </option>
       ))}
-    </select>
+    </ChoiceSelect>
   );
 }
 

@@ -92,12 +92,41 @@ export interface ReferenceFrame {
   time: number;
 }
 
+export interface ReferenceAudioProbe {
+  hasAudio: boolean;
+  codec: string | null;
+  sampleRate: number | null;
+  channels: string | null;
+  meanVolumeDb: number | null;
+  maxVolumeDb: number | null;
+  isSilent: boolean;
+}
+
+export interface ReferenceDiscoveryMetadata {
+  provider?: string;
+  platform?: string;
+  videoId?: string | null;
+  creatorHandle?: string | null;
+  creatorDisplayName?: string | null;
+  caption?: string | null;
+  views?: number | null;
+  likes?: number | null;
+  comments?: number | null;
+  shares?: number | null;
+  currentFollowers?: number | null;
+  durationSeconds?: number | null;
+  postedAt?: string | null;
+  query?: string;
+  discoveredAt?: string;
+}
+
 export interface ReferenceJob {
   id: string;
   slug: string;
   /** Source link, or null for an uploaded video. */
   url: string | null;
   browser: LoginBrowser | null;
+  discovery?: ReferenceDiscoveryMetadata | null;
   stage: ReferenceStage;
   /** 0..1 while downloading, else null. */
   progress: number | null;
@@ -458,6 +487,38 @@ export async function probeSize(ffmpeg: string, file: string) {
   return width > 0 && height > 0 ? { width, height } : null;
 }
 
+/** Probe whether the video carries an audible audio stream (and detect silent tracks). */
+export async function probeAudio(ffmpeg: string, file: string): Promise<ReferenceAudioProbe> {
+  const info = await run(ffmpeg, ["-hide_banner", ...MEDIA_INPUT_ONLY, "-i", file], { timeoutMs: 30_000 });
+  const stream = /Stream #.*Audio:\s*([^,\s]+)(?:[^,]*,\s*(\d+)\s*Hz,\s*([^,\r\n]+))?/.exec(info.stderr);
+  if (!stream) {
+    return {
+      hasAudio: false,
+      codec: null,
+      sampleRate: null,
+      channels: null,
+      meanVolumeDb: null,
+      maxVolumeDb: null,
+      isSilent: true,
+    };
+  }
+  const codec = stream[1] ?? null;
+  const sampleRate = stream[2] ? Number(stream[2]) : null;
+  const channels = stream[3] ? stream[3].trim() : null;
+  // Measure the whole track: a silent opening does not mean later narration is absent.
+  const vol = await run(
+    ffmpeg,
+    ["-hide_banner", "-nostats", ...MEDIA_INPUT_ONLY, "-i", file, "-vn", "-af", "volumedetect", "-f", "null", "-"],
+    { timeoutMs: 30_000 },
+  ).catch(() => null);
+  const meanMatch = vol ? /mean_volume:\s*(-?\d+(?:\.\d+)?)\s*dB/.exec(vol.stderr) : null;
+  const maxMatch = vol ? /max_volume:\s*(-?\d+(?:\.\d+)?)\s*dB/.exec(vol.stderr) : null;
+  const meanVolumeDb = meanMatch ? Number(meanMatch[1]) : null;
+  const maxVolumeDb = maxMatch ? Number(maxMatch[1]) : null;
+  const isSilent = vol?.code === 0 && maxVolumeDb !== null ? maxVolumeDb <= -55 : false;
+  return { hasAudio: true, codec, sampleRate, channels, meanVolumeDb, maxVolumeDb, isSilent };
+}
+
 // Score every decoded frame. Streaming the metadata keeps the first cuts of long
 // videos even when the process log exceeds the retained diagnostic buffer.
 async function measureCuts(ffmpeg: string, video: string) {
@@ -595,13 +656,16 @@ export interface ReferenceAnalysis {
   sheet: string | null;
   /** Stretches to see in motion, eight frames a row, on as few images as fit. */
   motion: { columns: number; sheets: { path: string; rows: MotionRow[] }[] };
+  /** Probed audio stream summary (presence and silence detection). */
+  audio: ReferenceAudioProbe | null;
 }
 
 /** Cuts, shots, events, frames and sheets in `<folder>`, for the agent to read. */
 async function analyzeVideo(ffmpeg: string, video: string, folder: string, rel: string): Promise<ReferenceAnalysis> {
-  const [duration, size, timing, signatures] = await Promise.all([
+  const [duration, size, audio, timing, signatures] = await Promise.all([
     probeDuration(ffmpeg, video),
     probeSize(ffmpeg, video).catch(() => null),
+    probeAudio(ffmpeg, video).catch(() => null),
     measureCuts(ffmpeg, video).catch(() => null),
     readSignatures(ffmpeg, MEDIA_INPUT_ONLY, video).catch((error: unknown) => {
       debugLog(`references: signatures failed ${error instanceof Error ? error.message : String(error)}`);
@@ -699,6 +763,7 @@ async function analyzeVideo(ffmpeg: string, video: string, folder: string, rel: 
     frames,
     sheet: existsSync(join(dir, "sheet.jpg")) ? `${rel}/frames/sheet.jpg` : null,
     motion,
+    audio,
   };
 }
 
@@ -722,22 +787,28 @@ export class ReferenceImports {
   }
 
   /** Import a link. Pass a failed job's `id` with `browser` to retry it with the user's browser login. */
-  importUrl(slugInput: unknown, rawUrl: unknown, options: { id?: unknown; browser?: unknown } = {}) {
+  importUrl(
+    slugInput: unknown,
+    rawUrl: unknown,
+    options: { id?: unknown; browser?: unknown; discovery?: ReferenceDiscoveryMetadata | null } = {},
+  ) {
     const slug = assertSlug(slugInput);
     const browser = loginBrowser(options.browser);
     let url: string;
     let id: string;
+    let discovery: ReferenceDiscoveryMetadata | null = options.discovery ?? null;
     const previous = typeof options.id === "string" ? this.jobs.get(options.id) : undefined;
     if (previous) {
       if (previous.slug !== slug || !previous.url) throw new StudioError("Unknown reference import.", "bad_input");
       if (previous.stage !== "failed") return previous;
       url = previous.url;
       id = previous.id;
+      discovery = discovery ?? previous.discovery ?? null;
     } else {
       url = normalizeReferenceUrl(rawUrl);
       id = randomUUID();
     }
-    return this.start({ id, slug, url, browser, stage: "setup", progress: null }, () => this.download(id));
+    return this.start({ id, slug, url, browser, discovery, stage: "setup", progress: null }, () => this.download(id));
   }
 
   /** Sample frames and write reference.json for a video already in assets/references/<id>/ (an upload). */
@@ -854,6 +925,7 @@ export class ReferenceImports {
         uploader: meta.uploader ?? null,
         site: meta.extractor ?? null,
         usedBrowserLogin: Boolean(job.browser),
+        ...(job.discovery ? { discovery: job.discovery } : {}),
         importedAt: new Date().toISOString(),
         video: `${rel}/video.mp4`,
         ...analysis,

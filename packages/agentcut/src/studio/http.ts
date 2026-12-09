@@ -5,6 +5,7 @@ import { pipeline } from "node:stream/promises";
 import { assertSlug, projectDir, safeJoin, StudioError, uniquePath } from "./projects.js";
 import type { ProxyStore } from "./proxies.js";
 import type { WorkspacePaths } from "./workspace.js";
+import { renderOAuthCallbackHtml, type MonidCallbackResult } from "./monid/auth.js";
 
 const MIME: Record<string, string> = {
   ".wav": "audio/wav",
@@ -47,6 +48,8 @@ export interface StudioHttpDeps {
   onUploaded(slug: string, relPath: string): void;
   /** Create a project around footage sent from a video editor. */
   importFootage(input: Record<string, unknown>): { slug: string; videoPath?: string; screenPaths?: string[]; cameraPath?: string };
+  /** Complete Monid OAuth loopback callback on GET /studio/monid/callback. */
+  handleMonidCallback?(url: URL): Promise<MonidCallbackResult>;
 }
 
 export function corsHeaders(origin: string | undefined): Record<string, string> {
@@ -161,6 +164,25 @@ export async function handleStudioHttp(
   }
 
   try {
+    if (url.pathname === "/studio/monid/callback" && deps.handleMonidCallback) {
+      if (request.method !== "GET" || origin) {
+        sendJson(response, 403, { error: "Forbidden" }, {});
+        return true;
+      }
+      const result = await deps.handleMonidCallback(url);
+      const html = renderOAuthCallbackHtml(result);
+      response.writeHead(result.status, {
+        "content-type": "text/html; charset=utf-8",
+        "content-length": String(Buffer.byteLength(html)),
+        "cache-control": "no-store",
+        "referrer-policy": "no-referrer",
+        "x-content-type-options": "nosniff",
+        "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'",
+      });
+      response.end(html);
+      return true;
+    }
+
     const bundleMatch = /^\/studio\/bundle\/([a-z0-9-]+)\.js$/.exec(url.pathname);
     if (bundleMatch && (request.method === "GET" || request.method === "HEAD")) {
       const slug = assertSlug(bundleMatch[1]);

@@ -69,6 +69,7 @@ const SECRET_FILES = [
   ".codex/auth.json",
   ".agentcut/studio-keys.json",
   ".agentcut/transcription-keys.json",
+  ".agentcut/monid-auth.json",
 ];
 
 /** What the agent could use to run code outside the sandbox on a later turn. */

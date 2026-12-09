@@ -1,5 +1,6 @@
 "use client";
 
+import { ChoiceSelect } from "@/components/ui/choice-select";
 import { useId, useState } from "react";
 import { Loader2, Minimize2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -34,15 +35,15 @@ export function SmallerRenderCopy({ slug, path, getBridge }: { slug: string; pat
       <p className="text-xs text-muted-foreground">Resize this finished video. Keeps the original and saves a separate MP4. No new AI edit is needed.</p>
       <label className="block space-y-1 text-xs font-medium" htmlFor={`${id}-resolution`}>
         <span>Copy resolution</span>
-        <select id={`${id}-resolution`} value={resolution} disabled={busy} onChange={(e) => setResolution(e.target.value)} className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs">
+        <ChoiceSelect id={`${id}-resolution`} value={resolution} disabled={busy} onValueChange={(value) => setResolution(value)} className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs">
           <option value="1080p">1080p — social media</option><option value="720p">720p — smaller file</option>
-        </select>
+        </ChoiceSelect>
       </label>
       <label className="block space-y-1 text-xs font-medium" htmlFor={`${id}-quality`}>
         <span>Copy quality</span>
-        <select id={`${id}-quality`} value={quality} disabled={busy} onChange={(e) => setQuality(e.target.value)} className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs">
+        <ChoiceSelect id={`${id}-quality`} value={quality} disabled={busy} onValueChange={(value) => setQuality(value)} className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs">
           <option value="high">High quality, smaller file</option><option value="maximum">Maximum quality</option>
-        </select>
+        </ChoiceSelect>
       </label>
       <p className="text-xs text-muted-foreground">1080p is 1080×1920 for 9:16 portrait or 1920×1080 for landscape. Keeps the aspect ratio; smaller videos are not enlarged. Existing phone links keep the original video.</p>
       <Button size="sm" className="w-full" disabled={busy} onClick={() => void create()}>{busy ? <><Loader2 className="size-3.5 animate-spin" />Creating smaller copy…</> : "Create copy"}</Button>

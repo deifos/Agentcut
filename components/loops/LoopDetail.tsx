@@ -1,5 +1,6 @@
 "use client";
 
+import { ChoiceSelect } from "@/components/ui/choice-select";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Check, Copy, Pause, Play } from "lucide-react";
@@ -79,11 +80,11 @@ export function LoopDetail({ id }: { id: string }) {
             </label>
             <label className="inline-flex h-10 items-center gap-2 rounded-full border border-border bg-card px-4 text-sm font-medium">
               Speed
-              <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))} className="bg-transparent">
-                <option value={0.5}>0.5×</option>
-                <option value={1}>1×</option>
-                <option value={2}>2×</option>
-              </select>
+              <ChoiceSelect aria-label="Playback speed" value={String(speed)} onValueChange={(value) => setSpeed(Number(value))} className="h-7 w-20 border-0 bg-transparent shadow-none">
+                <option value="0.5">0.5×</option>
+                <option value="1">1×</option>
+                <option value="2">2×</option>
+              </ChoiceSelect>
             </label>
           </div>
         </div>

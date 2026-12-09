@@ -52,7 +52,7 @@ test("the shell can't leave the sandbox, write outside it, or reach other sites"
 
 test("logins and keys are closed to both the shell and the Read tool", () => {
   const { sandbox, permissions } = claudeSettings(run, home);
-  for (const secret of [".ssh", ".aws", ".agentcut/studio-keys.json", ".agentcut/transcription-keys.json", "Library/Keychains"]) {
+  for (const secret of [".ssh", ".aws", ".agentcut/studio-keys.json", ".agentcut/transcription-keys.json", ".agentcut/monid-auth.json", "Library/Keychains"]) {
     assert.ok(sandbox.filesystem.denyRead.includes(join(home, secret)), secret);
     assert.ok(permissions.deny.some((rule) => rule.startsWith(`Read(/${join(home, secret).replaceAll("\\", "/")}`)), secret);
   }

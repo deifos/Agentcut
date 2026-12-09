@@ -18,14 +18,18 @@ export function projectFile(paths: WorkspacePaths, slug: string, rel: string) {
   return full;
 }
 
-function launch(command: string, args: string[], verbatim = false) {
+function launch(
+  command: string,
+  args: string[],
+  options: { verbatim?: boolean; hidden?: boolean; env?: NodeJS.ProcessEnv } = {},
+) {
   const child = spawn(command, args, {
     detached: true,
     stdio: "ignore",
-    // This launches a user-facing window, not a background helper. SW_HIDE
-    // creates invisible Explorer windows even though spawning succeeds.
-    windowsHide: false,
-    windowsVerbatimArguments: verbatim,
+    // Folder/file openers launch a user-facing window (SW_HIDE creates invisible Explorer windows).
+    windowsHide: options.hidden ?? false,
+    windowsVerbatimArguments: options.verbatim ?? false,
+    ...(options.env ? { env: options.env } : {}),
   });
   return new Promise<void>((resolve, reject) => {
     child.once("error", reject);
@@ -38,7 +42,7 @@ export function revealFile(full: string) {
   // A folder opens as itself, except a macOS bundle (Evil.app), which `open` would launch.
   const target = realpathSync(full);
   if (statSync(target).isDirectory() && !(process.platform === "darwin" && extname(target))) return openWithDefaultApp(target);
-  if (process.platform === "win32") return launch("explorer.exe", [`/select,"${full}"`], true);
+  if (process.platform === "win32") return launch("explorer.exe", [`/select,"${full}"`], { verbatim: true });
   if (process.platform === "darwin") return launch("open", ["-R", full]);
   return launch("xdg-open", [dirname(full)]);
 }
@@ -63,5 +67,15 @@ export function openWebUrl(value: string) {
   const url = new URL(value);
   if (!["http:", "https:"].includes(url.protocol) || url.username || url.password)
     throw new StudioError("Only HTTP or HTTPS links without credentials can be opened.");
+  // Windows explorer.exe mis-parses long URLs with query parameters (like OAuth URLs) and
+  // falls back to opening the Documents folder. Passing the URL via an env var to PowerShell
+  // Start-Process invokes ShellExecuteEx safely without shell-parsing the URL.
+  if (process.platform === "win32") {
+    return launch(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", "Start-Process -FilePath $env:AGENTCUT_OPEN_URL -WindowStyle Normal"],
+      { hidden: true, env: { ...process.env, AGENTCUT_OPEN_URL: url.href } },
+    );
+  }
   return openWithDefaultApp(url.href);
 }

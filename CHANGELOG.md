@@ -13,11 +13,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.2.34] - 2026-12-09
+
+### Fixed
+
+- Style Spy search and reference analysis honor the selected agent, model, and reasoning effort. Discovery requests have a total fetch deadline and cancel helper work when the editor times out. Audio analysis scans the full track so narration after a silent opening is still transcribed.
+
+### Improved
+
+- Made optional discovery filters a bordered button with a filter icon and expand indicator, and added an agency-focused example prompt with view and follower thresholds.
+- Style Spy stays open when clicking outside; a high-contrast, labeled Close button dismisses it. New searches reset the gallery scroll so loading feedback stays visible.
+- Style Spy now accepts natural-language discovery prompts through the project agent, with collapsed optional filter overrides, visible search progress, clearer filter diagnostics and a retry without filters. Added official Monid branding and a shadcn scroll area for video results; replaced remaining native studio dropdowns with shadcn selects.
+
 ### Added
 
+- **"What's viral" inside Style Spy.** Discover public TikTok videos through a browser-based **Connect Monid** OAuth flow (free read-only endpoints only, `maxCost: 0`), filter candidates by time window, minimum views, and maximum current creator followers, preview videos in-modal with an Open on TikTok fallback, and click **Make my version** to import the selected video, review a measured breakdown of its Hook, Narrative structure, and Editing style, and choose which aspects to adapt to your project. Also exposed to Claude Code and Codex through `agentcut_viral_status`, `agentcut_viral_plan`, `agentcut_viral_search`, and `agentcut_reference_recipe`.
 - **Night Drive Loop in the music library.** A driving instrumental tech-house track (electronic, 123 BPM, 3:24).
 
 ### Changed
+
+- Style Spy now completes an agent visual analysis before offering hook, structure, and style adaptation. Monid cancellation/disconnect invalidates late OAuth responses, discovery respects the OAuth workspace context, and TikTok previews wait for player readiness before hiding the fallback timer.
 
 - **A new landing page.** The home page now wears the studio's dark Simple view: a recording of the real
   studio cutting a road trip montage, eight features shown as the sentence you would type next to a picture of the result, an example

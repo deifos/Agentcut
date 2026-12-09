@@ -1,5 +1,6 @@
 "use client";
 
+import { ChoiceSelect } from "@/components/ui/choice-select";
 import { TooltipHint } from "@/components/ui/tooltip";
 import { useEffect, useRef, useState } from "react";
 import { Circle, Square, Trash2 } from "lucide-react";
@@ -329,32 +330,32 @@ export function Recorder({
 
         {phase !== "review" && phase !== "saving" && (
           <div className="flex items-center gap-2 text-xs">
-            <select
+            <ChoiceSelect
               aria-label="Camera"
               className="min-w-0 flex-1 truncate rounded-md border bg-background p-1.5"
               value={cameraId || stream?.getVideoTracks()[0]?.getSettings().deviceId || ""}
               disabled={live}
-              onChange={(e) => setCameraId(e.target.value)}
+              onValueChange={(value) => setCameraId(value)}
             >
               {cameras.map((d, i) => (
                 <option key={d.deviceId} value={d.deviceId}>
                   {d.label || `Camera ${i + 1}`}
                 </option>
               ))}
-            </select>
-            <select
+            </ChoiceSelect>
+            <ChoiceSelect
               aria-label="Microphone"
               className="min-w-0 flex-1 truncate rounded-md border bg-background p-1.5"
               value={micId || stream?.getAudioTracks()[0]?.getSettings().deviceId || ""}
               disabled={live}
-              onChange={(e) => setMicId(e.target.value)}
+              onValueChange={(value) => setMicId(value)}
             >
               {mics.map((d, i) => (
                 <option key={d.deviceId} value={d.deviceId}>
                   {d.label || `Microphone ${i + 1}`}
                 </option>
               ))}
-            </select>
+            </ChoiceSelect>
             <TooltipHint content="Mic level">
               <div tabIndex={0}
                 className="h-1.5 w-20 shrink-0 overflow-hidden rounded-full bg-muted"

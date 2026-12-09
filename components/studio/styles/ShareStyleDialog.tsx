@@ -3,6 +3,7 @@
 // Share a saved editing style with the community library: make a short demo from one of the
 // workspace's renders, add an author and tags, then download a submission bundle and open the
 // submission form. A maintainer reviews it before it's listed; nothing is published from here.
+import { ChoiceSelect } from "@/components/ui/choice-select";
 import { useEffect, useState } from "react";
 import { Download, ExternalLink, Film, Loader2 } from "lucide-react";
 import {
@@ -261,10 +262,10 @@ export function ShareStyleDialog({
                 <>
                   <div className="flex flex-col gap-1.5">
                     <Label htmlFor="share-render">A video edited in this style (from any project)</Label>
-                    <select
+                    <ChoiceSelect
                       id="share-render"
                       value={render}
-                      onChange={(event) => setRender(event.target.value)}
+                      onValueChange={(value) => setRender(value)}
                       className="h-9 rounded-md border border-input bg-transparent px-2 text-sm"
                     >
                       {groups.map((group) => (
@@ -276,7 +277,7 @@ export function ShareStyleDialog({
                           ))}
                         </optgroup>
                       ))}
-                    </select>
+                    </ChoiceSelect>
                   </div>
                   <div className="flex gap-3">
                     <div className="flex flex-1 flex-col gap-1.5">

@@ -1296,6 +1296,9 @@ export function StudioApp() {
         {doc?.project ? (
           <StyleSpy
             key={`style-spy-${doc.slug}`}
+            agent={agentPickable ? agent?.id : undefined}
+            model={model}
+            effort={effort}
             open={styleSpyOpen}
             onOpenChange={setStyleSpyOpen}
             slug={doc.slug}

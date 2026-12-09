@@ -1,5 +1,6 @@
 "use client";
 
+import { ChoiceSelect } from "@/components/ui/choice-select";
 import { useEffect, useRef, useState } from "react";
 import { Play, Pause, Mic } from "lucide-react";
 import { toast } from "sonner";
@@ -383,16 +384,16 @@ export function LocalVoices({
           </DialogHeader>
           <label className="space-y-1 text-sm">
             Run Ming on
-            <select
+            <ChoiceSelect
               aria-label="Ming processing device"
               className="w-full rounded-md border bg-background p-2"
               value={device}
-              onChange={(e) => setDevice(e.target.value as "cpu" | "cuda")}
+              onValueChange={(value) => setDevice(value as "cpu" | "cuda")}
               disabled={installing}
             >
               <option value="cpu">CPU — slower, no GPU needed</option>
               <option value="cuda">NVIDIA GPU — faster</option>
-            </select>
+            </ChoiceSelect>
           </label>
           {device === "cpu" ? (
             <p className="rounded-md border p-3 text-sm">

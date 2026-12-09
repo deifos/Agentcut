@@ -1,5 +1,6 @@
 "use client";
 
+import { ChoiceSelect } from "@/components/ui/choice-select";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -446,14 +447,14 @@ export function PhoneApp() {
             ] as const).map(([key, label, options]) => (
               <label key={key} className="space-y-2 text-sm">
                 <span className="block font-medium">{label}</span>
-                <select value={editing[key]} className="w-full rounded-lg border bg-background p-2"
-                  onChange={(e) => {
-                    const next = validatePhoneEditing({ ...editing, [key]: e.target.value });
+                <ChoiceSelect value={editing[key]} className="w-full rounded-lg border bg-background p-2"
+                  onValueChange={(value) => {
+                    const next = validatePhoneEditing({ ...editing, [key]: value });
                     setEditing(next);
                     localStorage.setItem(`${STORAGE}.editing`, JSON.stringify(next));
                   }}>
                   {options.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-                </select>
+                </ChoiceSelect>
               </label>
             ))}
           </div>

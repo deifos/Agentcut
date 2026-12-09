@@ -39,7 +39,7 @@ matches before you start; read nothing you don't need.
 | Speech to text (`agentcut_transcribe`, `agentcut_transcription_options`) | `references/transcription.md` |
 | A **Footage** track, or **Screen** and **Camera** raw takes | `references/footage.md` |
 | A video with a `<video>.cursor.json` beside it | `references/cursor.md` |
-| A reference video URL, or adapting a video's style, hook, captions or pacing | `references/style-spy.md` |
+| A reference video URL, "What's viral" TikTok discovery, or adapting a video's hook, narrative structure, or editing style | `references/style-spy.md` |
 | Cloning a reference video: the same video rebuilt as an editable project | `references/style-spy.md`, then `references/style-spy-clone.md` |
 | Choosing a background, or any flat-colour area | `references/loops.md` |
 | Archival or retro b-roll, a shot per lyric or transcript line | `references/broll.md` |

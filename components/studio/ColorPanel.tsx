@@ -1,6 +1,7 @@
 "use client";
 
 // The colour page of the inspector: one panel for a clip's grade, an adjustment layer or the whole video.
+import { ChoiceSelect } from "@/components/ui/choice-select";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "react";
 import { Copy, Diamond, Eye, Loader2, Plus, Scale, Sparkles, Upload, X } from "lucide-react";
 import { toast } from "sonner";
@@ -905,10 +906,10 @@ export function ColorPanel({
           {clip ? (
             <div className="space-y-1">
               <p className="font-semibold text-muted-foreground">Match a reference</p>
-              <select className="h-7 w-full rounded border border-border bg-background px-1 text-[11px]" aria-label="Reference" value={reference} onChange={(event) => setReference(event.target.value)}>
+              <ChoiceSelect className="h-7 w-full rounded border border-border bg-background px-1 text-[11px]" aria-label="Reference" value={reference} onValueChange={(value) => setReference(value)}>
                 <option value="">Choose an image or video…</option>
                 {references.map((asset) => <option key={asset.path} value={asset.path}>{asset.path.replace(/^assets\//, "")}</option>)}
-              </select>
+              </ChoiceSelect>
               <Button type="button" variant="outline" size="xs" className="w-full text-[10px]" disabled={disabled || Boolean(busy) || !reference}
                 onClick={() => void callTool("Match look", "studio_match_look", { reference })}>
                 {toolIcon("Match look", Sparkles)} Match all footage to it

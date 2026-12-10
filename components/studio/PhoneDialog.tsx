@@ -2,7 +2,16 @@
 
 import { useEffect, useState } from "react";
 import Image from "next/image";
-import { Smartphone } from "lucide-react";
+import {
+  Smartphone,
+  Wifi,
+  RefreshCw,
+  Copy,
+  Check,
+  ImageIcon,
+  Music2,
+  Video,
+} from "lucide-react";
 import { ToolMenuItem } from "./ToolMenuItem";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,8 +24,17 @@ import {
 } from "@/components/ui/dialog";
 import type { StudioBridge } from "@/lib/studio/bridge";
 import { PHONE_API } from "@/lib/studio/phone";
+import { phonePageOrigin } from "@/lib/studio/phone-link";
 
 interface PhoneStatus {
+  state?:
+    | "checking"
+    | "pairing"
+    | "online"
+    | "offline"
+    | "unreachable"
+    | "unknown";
+  error?: string;
   connected: boolean;
   paired?: boolean;
   name?: string;
@@ -34,24 +52,39 @@ export function PhoneDialog({
   const [status, setStatus] = useState<PhoneStatus | null>(null);
   const [qr, setQr] = useState<{ link: string; data: string } | null>(null);
   const [error, setError] = useState("");
+  const [statusError, setStatusError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
   useEffect(() => {
-    if (!open || !supported) return;
+    if (!open || !supported || busy) return;
     let disposed = false;
+    let refreshing = false;
     async function refresh() {
+      if (refreshing) return;
+      refreshing = true;
       try {
-        const data = await getBridge()?.request<PhoneStatus>(
+        const bridge = getBridge();
+        if (!bridge)
+          throw new Error("Start the helper to check your phone connection.");
+        const data = await bridge.request<PhoneStatus>(
           "studio.phone.status",
           {},
         );
-        if (!disposed && data) setStatus(data);
+        if (!disposed && data) {
+          setStatus(data);
+          setStatusError("");
+        }
       } catch (e) {
-        if (!disposed)
-          setError(
+        if (!disposed) {
+          setStatus(null);
+          setStatusError(
             e instanceof Error
               ? e.message
               : "Could not read the phone connection.",
           );
+        }
+      } finally {
+        refreshing = false;
       }
     }
     void refresh();
@@ -60,14 +93,20 @@ export function PhoneDialog({
       disposed = true;
       clearInterval(timer);
     };
-  }, [open, supported, getBridge]);
+  }, [open, supported, getBridge, busy]);
   const id = status?.pairing?.id,
     invite = status?.pairing?.invite,
     secret = status?.pairing?.secret;
-  const link =
-    id && invite && secret && open && typeof location !== "undefined"
-      ? `${location.origin}/phone#${new URLSearchParams({ id, invite, key: secret })}`
-      : "";
+  let link = "",
+    linkError = "";
+  if (id && invite && secret && open && typeof location !== "undefined") {
+    try {
+      link = `${phonePageOrigin(location.origin, PHONE_API, process.env.NEXT_PUBLIC_APP_URL)}/phone#${new URLSearchParams({ id, invite, key: secret })}`;
+    } catch (e) {
+      linkError =
+        e instanceof Error ? e.message : "Could not create the phone link.";
+    }
+  }
   useEffect(() => {
     if (!link) return;
     let disposed = false;
@@ -96,6 +135,12 @@ export function PhoneDialog({
     try {
       const bridge = getBridge();
       if (!bridge) throw new Error("Start the helper first.");
+      if (method === "reconnect") {
+        await bridge.request("studio.phone.disconnect", {});
+        setStatus({ connected: false });
+        method = "studio.phone.connect";
+      }
+      setCopied(false);
       await bridge.request(method, { api: PHONE_API });
       setStatus(await bridge.request<PhoneStatus>("studio.phone.status", {}));
     } catch (e) {
@@ -108,22 +153,45 @@ export function PhoneDialog({
   }
   if (!PHONE_API) return null;
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next) {
+          setStatus(null);
+          setError("");
+        }
+      }}
+    >
       <DialogTrigger asChild>
         <ToolMenuItem
           icon={Smartphone}
           label="Connect phone"
-          description="Send videos from your phone for AI editing."
+          description="Send videos, images, and audio to your studio."
         />
       </DialogTrigger>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-h-[90dvh] max-w-md overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Send videos from your phone</DialogTitle>
+          <DialogTitle>Connect your phone</DialogTitle>
           <DialogDescription>
-            Connect once. Record or choose a video on your phone, then let this
-            computer edit it.
+            Bring videos, images, and audio into one project. Your computer
+            handles the edit.
           </DialogDescription>
         </DialogHeader>
+        <div className="grid grid-cols-3 gap-2 rounded-xl border bg-muted/30 p-3 text-xs text-muted-foreground">
+          <span className="flex items-center justify-center gap-2">
+            <Video className="size-4" />
+            Videos
+          </span>
+          <span className="flex items-center justify-center gap-2">
+            <ImageIcon className="size-4" />
+            Images
+          </span>
+          <span className="flex items-center justify-center gap-2">
+            <Music2 className="size-4" />
+            Audio
+          </span>
+        </div>
         {!supported ? (
           <p className="text-sm">
             Update the Agentcut helper to use phone transfers.
@@ -132,11 +200,48 @@ export function PhoneDialog({
           <div className="space-y-4">
             {status.paired ? (
               <>
-                <p className="font-medium">Phone connected to {status.name}</p>
+                <div
+                  className="space-y-1 rounded-xl border bg-muted/30 p-4"
+                  role="status"
+                >
+                  <p className="flex items-center gap-2 font-medium">
+                    <Wifi className="size-4" />
+                    {status.state === "online"
+                      ? "Phone online"
+                      : status.state === "unreachable"
+                        ? "Connection needs attention"
+                        : status.state === "checking"
+                          ? "Checking connection…"
+                          : status.state === "offline"
+                            ? "Paired · phone offline"
+                            : "Paired · live status unavailable"}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Computer: {status.name}
+                  </p>
+                </div>
                 <p className="text-sm text-muted-foreground">
-                  Open Agentcut /phone on your phone. Keep this helper running.
-                  The studio can open in the background when needed.
+                  Open Agentcut /phone in the same phone browser you used to
+                  pair. Keep the helper running on this computer.
                 </p>
+                <div className="space-y-3 rounded-xl border p-4">
+                  <p className="text-sm font-medium">
+                    Phone asking you to connect again?
+                  </p>
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    A saved pairing does not mean your phone is online.
+                    Switching browsers or clearing browser data can remove its
+                    key. Reconnect to replace the old pairing and get a fresh QR
+                    code. Finish active transfers first.
+                  </p>
+                  <Button
+                    disabled={busy}
+                    onClick={() => void action("reconnect")}
+                  >
+                    <RefreshCw className="size-4" />
+                    Reconnect phone
+                  </Button>
+                </div>
               </>
             ) : (
               <>
@@ -164,6 +269,7 @@ export function PhoneDialog({
                   onClick={() => {
                     void navigator.clipboard
                       .writeText(link)
+                      .then(() => setCopied(true))
                       .catch(() =>
                         setError(
                           "Could not copy the link. Scan the QR code instead.",
@@ -171,12 +277,18 @@ export function PhoneDialog({
                       );
                   }}
                 >
-                  Copy private connection link
+                  {copied ? (
+                    <Check className="size-4" />
+                  ) : (
+                    <Copy className="size-4" />
+                  )}
+                  {copied ? "Link copied" : "Copy private connection link"}
                 </Button>
                 <p className="text-xs text-muted-foreground">
                   Keep this link private. The connected phone can start edits
                   with your local agent. Remove an expired connection to create
-                  a new code.
+                  a new code. Open the link in your regular phone browser, not
+                  private browsing.
                 </p>
               </>
             )}
@@ -196,9 +308,19 @@ export function PhoneDialog({
             {busy ? "Connecting…" : "Connect a phone"}
           </Button>
         )}
-        {error ? (
+        {!status && !error && !statusError && supported && (
+          <p role="status" className="text-sm text-muted-foreground">
+            Checking the helper connection...
+          </p>
+        )}
+        {status?.error && (
+          <p role="status" className="text-sm text-muted-foreground">
+            {status.error}
+          </p>
+        )}
+        {error || statusError || linkError ? (
           <p role="alert" className="text-sm text-destructive">
-            {error}
+            {error || statusError || linkError}
           </p>
         ) : null}
       </DialogContent>

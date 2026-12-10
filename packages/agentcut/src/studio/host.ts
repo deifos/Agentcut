@@ -208,6 +208,20 @@ export class StudioHost implements BridgeExtension {
       internal: this.paths.internal,
       available: () => !this.chat.runningSlug() && !this.chat.queued().length && !localRenderSlug() && !resizeRunning(),
       import: manifest => {
+        if (manifest.assets) {
+          const { slug } = createProject(this.paths, {
+            name: manifest.name, fps: 30,
+            durationInFrames: Math.ceil(manifest.duration * 30),
+            variants: { main: { width: Math.ceil(manifest.width / 2) * 2, height: Math.ceil(manifest.height / 2) * 2 } },
+            defaultVariant: "main", background: "#000000",
+          });
+          const dir = projectDir(this.paths, slug);
+          const files = manifest.assets.map((asset, index) => join(dir, "assets", `phone-${index + 1}.${asset.extension}`));
+          mkdirSync(join(dir, "assets"), { recursive: true });
+          writeFileSync(join(dir, "notes.md"), `# Assets from phone\n\n${manifest.assets.map((a, i) => `- assets/phone-${i + 1}.${a.extension}: ${JSON.stringify(a.name)} (${a.kind}, ${a.duration}s)`).join("\n")}\n`);
+          this.emit("studio.projects", { projects: listProjects(this.paths) });
+          return { slug, file: files[0], files };
+        }
         const imported = this.importFootage({ name: manifest.name, width: manifest.width, height: manifest.height, fps: 30, durationInFrames: Math.ceil(manifest.duration * 30), extension: manifest.extension });
         return { slug: imported.slug, file: join(projectDir(this.paths, imported.slug), "assets", `footage.${manifest.extension}`) };
       },

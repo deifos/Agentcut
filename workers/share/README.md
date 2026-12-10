@@ -141,3 +141,12 @@ Download saves the same bytes, and Delete disables the link while preserving the
 See the comment at the top of `packages/agentcut/src/studio/share.ts`: one stream of every file's bytes,
 cut into 8 MB chunks (`shares/<id>/c/<n>`), each AES-256-GCM encrypted, plus an encrypted manifest
 (`shares/<id>/manifest`) uploaded last, so a share only appears once it's complete.
+
+
+### Phone batches and presence (0.2.35)
+
+Deploy this Worker before the 0.2.35 editor/helper rollout. The existing `PhoneInbox` binding and
+migration remain unchanged. Authenticated inbox polling records each device's last-seen time and
+reports the helper's supported transfer version. The encrypted manifest supports up to 50 assets
+and a bounded 64 KB envelope; the existing 1 GB input limit applies to the whole batch. Inputs are
+still stored as encrypted chunks, so the relay does not learn asset names or media types.

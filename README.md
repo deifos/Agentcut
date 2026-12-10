@@ -272,15 +272,21 @@ Both users need helper 0.2.12 or newer. For self-hosting, deploy the
 [share Worker](workers/share/README.md) and set `NEXT_PUBLIC_SHARE_API_URL` before building the site.
 The Share button is hidden when this setting is empty.
 
-## Send a video from your phone
+## Send assets from your phone
 
-Start the updated helper and open the desktop studio. Select **Phone → Connect a phone**, then scan
+Start the updated helper and open the desktop studio. Select **Connect phone**, then scan
 the QR code and select **Connect phone**. The private link expires after ten minutes and can connect
-one phone. The phone remembers the connection in this browser.
+one phone. The phone remembers the connection in this browser. The desktop distinguishes a saved
+pairing from a phone that is currently online. If the phone has lost its key (for example after
+clearing browser data), use **Reconnect phone** on the computer to replace the pairing.
 
-On `/phone`, record or select a video, add optional edit instructions, and select **Send and edit**.
-Enable automatic sending to start as soon as you accept a recording or select a file. Instructions
-are saved on the phone. With no instructions, the agent makes a clean edit and preserves the format.
+On `/phone`, record a video or select up to 50 videos, images, and audio files (1 GB combined).
+Add or remove files from the batch, choose editing settings, add optional edit instructions, and
+select **Send assets and edit**. The helper imports the batch into one project. Automatic sending
+starts after each selection or recording. Interrupted uploads resume when you select the same files
+in the same order. Single-video uploads remain compatible with older helpers; mixed batches need
+helper 0.2.35 and the updated transfer Worker. Supported files are MP4, MOV, WebM, M4V, JPG, PNG,
+WebP, GIF, AVIF, MP3, M4A, WAV, AAC, OGG, and FLAC, subject to phone-browser decoding support.
 
 Keep the phone page open until the upload completes. Input files and results are limited to 1 GB each;
 videos can be up to two hours long. The helper must be running and the computer must be awake, with
@@ -289,7 +295,7 @@ the desktop studio is open, the helper uses it for the edit and then restores th
 Otherwise it starts a separate background browser. The first job can take longer while browser and
 render dependencies are installed. Agent and media-provider usage uses your existing local accounts.
 
-The phone encrypts video parts and edit instructions before upload. The relay stores job status and
+The phone encrypts asset parts and edit instructions before upload. The relay stores job status and
 file sizes but does not receive the encryption key. The helper deletes the temporary input after
 saving it locally. Results and uncollected uploads expire three days after the job was created.
 Select **Open video** to open its private result page. Opening the page loads only video details.
@@ -307,7 +313,10 @@ project on the computer to continue. Clearing the phone browser's storage requir
 Self-hosting: deploy the updated [transfer Worker](workers/share/README.md), including the `PhoneInbox`
 Durable Object migration. Set `NEXT_PUBLIC_PHONE_API_URL` at site build time, or use the existing
 `NEXT_PUBLIC_SHARE_API_URL`. Configure `AGENTCUT_EDITOR_ORIGIN` on the helper for a self-hosted studio
-and allow that origin with `--origin`. No router port forwarding is required.
+and allow that origin with `--origin`. When using the editor on localhost with a custom relay, set
+`NEXT_PUBLIC_APP_URL` to the HTTPS phone frontend that uses that relay; pairing keys must not be
+sent to another frontend. The hosted relay defaults to `https://agentcut.synteq.app`. No router port
+forwarding is required.
 
 ## Versions
 

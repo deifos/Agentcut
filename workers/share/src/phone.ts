@@ -31,6 +31,9 @@ export interface PhoneEnv {
   PHONE_ENABLED?: string;
 }
 interface Device {
+  desktopSeen?: number;
+  phoneSeen?: number;
+  transferVersion?: number;
   desktop: string;
   invite: string;
   phone?: string;
@@ -226,9 +229,18 @@ export class PhoneInbox {
       ]
         .filter((j) => j.created + PHONE_TTL > Date.now())
         .sort((a, b) => a.created - b.created);
-      if (request.method === "GET")
+      if (request.method === "GET") {
+        if (desktop) {
+          device.desktopSeen = Date.now();
+          device.transferVersion =
+            new URL(request.url).searchParams.get("version") === "2" ? 2 : 1;
+        } else device.phoneSeen = Date.now();
+        await store.put("device", device);
         return reply({
           paired: Boolean(device.phone),
+          desktopSeen: device.desktopSeen,
+          phoneSeen: device.phoneSeen,
+          transferVersion: device.transferVersion ?? 1,
           jobs: jobs.map((j) => ({
             id: j.id,
             bytes: j.bytes,
@@ -240,6 +252,7 @@ export class PhoneInbox {
             resultDeleted: j.resultDeleted,
           })),
         });
+      }
       if (request.method !== "POST" || desktop)
         return fail(403, "Only the phone can send a video.");
       const b = await body(request);
@@ -370,7 +383,7 @@ export class PhoneInbox {
         return fail(403, "Upload is closed.");
       const bytes = result ? j.resultBytes! : j.bytes;
       const expected = manifest
-        ? 16_384
+        ? 65_536
         : Math.min(PHONE_CHUNK, bytes - Number(m[2]) * PHONE_CHUNK) + 28;
       const data = await bounded(request, expected);
       if (data.byteLength < 28 || (!manifest && data.byteLength !== expected))

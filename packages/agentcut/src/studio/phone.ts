@@ -40,6 +40,7 @@ interface LocalJob {
   id: string;
   connection: string;
   stage:
+    | "importing"
     | "received"
     | "editing"
     | "edited"
@@ -49,6 +50,7 @@ interface LocalJob {
     | "error";
   slug: string;
   file: string;
+  files?: string[];
   manifest: PhoneManifest;
   result?: string;
   error?: string;
@@ -57,7 +59,11 @@ class PhonePayloadError extends Error {}
 export interface PhoneDeps {
   internal: string;
   available(): boolean;
-  import(manifest: PhoneManifest): { slug: string; file: string };
+  import(manifest: PhoneManifest): {
+    slug: string;
+    file: string;
+    files?: string[];
+  };
   edit(slug: string, prompt: string, signal: AbortSignal): Promise<void>;
   render(slug: string, editing?: PhoneEditing): Promise<string>;
   cancel(slug: string): void;
@@ -67,6 +73,11 @@ export class PhoneTransfers {
   private connection: Connection | null = null;
   private timer?: NodeJS.Timeout;
   private busy = false;
+  private checking = false;
+  private lastChecked = 0;
+  private phoneSeen = 0;
+  private presenceSupported = false;
+  private connectionError = "";
   private stopped = false;
   private current: LocalJob | null = null;
   private editAbort: AbortController | null = null;
@@ -156,6 +167,10 @@ export class PhoneTransfers {
       secret,
       api: api.replace(/\/+$/, ""),
     };
+    this.lastChecked = 0;
+    this.phoneSeen = 0;
+    this.presenceSupported = false;
+    this.connectionError = "";
     this.saveConnection();
     return this.status();
   }
@@ -164,6 +179,20 @@ export class PhoneTransfers {
     return c
       ? {
           connected: true,
+          state: this.connectionError
+            ? "unreachable"
+            : !this.lastChecked
+              ? "checking"
+              : !c.paired
+                ? "pairing"
+                : !this.presenceSupported
+                  ? "unknown"
+                  : this.phoneSeen > Date.now() - 20_000
+                    ? "online"
+                    : "offline",
+          lastChecked: this.lastChecked,
+          phoneSeen: this.phoneSeen,
+          error: this.connectionError,
           paired: Boolean(c.paired),
           name: hostname(),
           expires: c.expires,
@@ -179,7 +208,11 @@ export class PhoneTransfers {
   async disconnect() {
     const c = this.connection;
     if (!c) return { ok: true };
-    await this.request(c, "revoke", { method: "POST" });
+    try {
+      await this.request(c, "revoke", { method: "POST" });
+    } catch (error) {
+      if (this.connection) throw error;
+    }
     this.editAbort?.abort();
     if (this.current) this.deps.cancel(this.current.slug);
     this.connection = null;
@@ -194,8 +227,8 @@ export class PhoneTransfers {
     });
     if (!response.ok) {
       if (
-        response.status === 410 &&
-        path === "jobs" &&
+        [401, 410].includes(response.status) &&
+        (path === "jobs?version=2" || path === "jobs" || path === "revoke") &&
         this.connection?.id === c.id
       ) {
         this.connection = null;
@@ -223,25 +256,44 @@ export class PhoneTransfers {
       throw new Error("Phone connection stopped.");
   }
   async tick() {
-    if (this.busy || this.stopped || !this.connection) return;
-    this.busy = true;
+    if (this.checking || this.stopped || !this.connection) return;
+    this.checking = true;
     const c = this.connection;
     let job: PhoneJob | undefined;
+    let processing = false;
     try {
-      const data = (await (await this.request(c, "jobs")).json()) as {
+      const data = (await (await this.request(c, "jobs?version=2")).json()) as {
         paired: boolean;
+        phoneSeen?: number;
+        transferVersion?: number;
         jobs: PhoneJob[];
       };
+      this.active(c);
+      if (!data.paired && c.expires < Date.now()) {
+        this.connection = null;
+        this.saveConnection();
+        return;
+      }
+      this.lastChecked = Date.now();
+      this.phoneSeen = data.phoneSeen ?? 0;
+      this.presenceSupported = data.transferVersion !== undefined;
+      this.connectionError = "";
       if (data.paired && !c.paired) {
         c.paired = true;
         this.saveConnection();
       }
-      if (!this.deps.available()) return;
+      this.checking = false;
+      if (this.busy || !this.deps.available()) return;
+      this.busy = true;
+      processing = true;
       job = data.jobs.find(
         (j) => !["uploading", "done", "error"].includes(j.stage),
       );
       if (job) await this.process(c, job);
     } catch (error) {
+      if (!processing)
+        this.connectionError =
+          "Cannot reach the transfer service. Check your internet connection.";
       if (job && error instanceof PhonePayloadError) {
         try {
           await this.stage(c, job, "error");
@@ -251,8 +303,11 @@ export class PhoneTransfers {
         `phone: ${error instanceof Error ? error.message : String(error)}`,
       );
     } finally {
-      this.busy = false;
-      this.current = null;
+      if (!processing) this.checking = false;
+      if (processing) {
+        this.busy = false;
+        this.current = null;
+      }
     }
   }
   private async process(c: Connection, j: PhoneJob) {
@@ -263,7 +318,7 @@ export class PhoneTransfers {
       : undefined;
     if (local && local.connection !== c.id)
       throw new Error("Phone job belongs to another connection.");
-    if (!local) {
+    if (!local || local.stage === "importing") {
       if (!["waiting", "receiving"].includes(j.stage)) {
         await this.stage(c, j, "error");
         return;
@@ -312,15 +367,54 @@ export class PhoneTransfers {
         await output.close();
       }
       this.active(c);
-      const imported = this.deps.import(manifest);
-      renameSync(temp, imported.file);
-      local = {
-        id: j.id,
-        connection: c.id,
-        stage: "received",
-        ...imported,
-        manifest,
-      };
+      if (!local) {
+        local = {
+          id: j.id,
+          connection: c.id,
+          stage: "importing",
+          ...this.deps.import(manifest),
+          manifest,
+        };
+        // Choose the project once, before any asset writes that may fail or be interrupted.
+        this.save(local);
+      }
+      this.current = local;
+      const imported = local;
+      if (manifest.assets) {
+        if (imported.files?.length !== manifest.assets.length)
+          throw new Error("Asset import paths are missing.");
+        const source = await open(temp, "r");
+        let offset = 0;
+        try {
+          for (const [index, asset] of manifest.assets.entries()) {
+            const destination = await open(imported.files[index], "w");
+            try {
+              for (let remaining = asset.bytes; remaining > 0; ) {
+                this.active(c);
+                const buffer = new Uint8Array(Math.min(PHONE_CHUNK, remaining));
+                const { bytesRead } = await source.read(
+                  buffer,
+                  0,
+                  buffer.length,
+                  offset,
+                );
+                if (bytesRead !== buffer.length)
+                  throw new PhonePayloadError("Incomplete asset transfer.");
+                await destination.writeFile(buffer);
+                offset += bytesRead;
+                remaining -= bytesRead;
+              }
+              await destination.sync();
+            } finally {
+              await destination.close();
+            }
+          }
+        } finally {
+          await source.close();
+        }
+        unlinkSync(temp);
+      } else renameSync(temp, imported.file);
+      local.stage = "received";
       this.save(local);
     }
     this.current = local;
@@ -345,7 +439,10 @@ export class PhoneTransfers {
         this.editAbort = new AbortController();
         await this.deps.edit(
           local.slug,
-          phoneEditPrompt(local.manifest.prompt, local.manifest.editing),
+          phoneEditPrompt(local.manifest.prompt, local.manifest.editing) +
+            (local.manifest.assets
+              ? "\n\nUse the assets in this project together in one edit. Asset filenames and original names are listed in notes.md."
+              : ""),
           this.editAbort.signal,
         );
         this.active(c);
@@ -367,7 +464,10 @@ export class PhoneTransfers {
       local.stage = "rendering";
       this.save(local);
       try {
-        local.result = await this.deps.render(local.slug, local.manifest.editing);
+        local.result = await this.deps.render(
+          local.slug,
+          local.manifest.editing,
+        );
         this.active(c);
         local.stage = "rendered";
         this.save(local);

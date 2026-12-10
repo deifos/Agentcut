@@ -13,8 +13,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.2.35] - 2026-12-10
+
 ### Improved
 
+- Phone transfers accept batches of up to 50 videos, images, and audio files (1 GB total) in one project, with a removable file list, upload progress, resumable encrypted transfers, and compatibility checks for older helpers.
+- Phone pairing now distinguishes saved pairing from live presence, reports unreachable connections, clears invalid credentials, and offers a fresh QR code through Reconnect phone. Localhost pairing links open the public phone page.
 - Refined the Studio tools drawer with aligned icons, descriptive labels, consistent hover states, and a single divider above Theme. Renamed Phone to Connect phone with an explanation of phone-to-studio video editing.
 
 ## [0.2.34] - 2026-12-09

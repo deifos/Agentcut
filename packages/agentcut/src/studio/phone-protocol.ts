@@ -6,14 +6,19 @@ export interface PhoneEditing {
 }
 
 export const DEFAULT_PHONE_EDITING: PhoneEditing = {
-  mode: "social", style: "automatic", resolution: "1080p",
+  mode: "social",
+  style: "automatic",
+  resolution: "1080p",
 };
 
 export function validatePhoneEditing(value: unknown): PhoneEditing {
   const s = value as PhoneEditing;
-  if (!s || !["social", "cleanup"].includes(s.mode) ||
-      !["automatic", "clean", "bold"].includes(s.style) ||
-      !["1080p", "720p", "project"].includes(s.resolution))
+  if (
+    !s ||
+    !["social", "cleanup"].includes(s.mode) ||
+    !["automatic", "clean", "bold"].includes(s.style) ||
+    !["1080p", "720p", "project"].includes(s.resolution)
+  )
     throw new Error("Choose a valid editing mode, style, and output size.");
   return { mode: s.mode, style: s.style, resolution: s.resolution };
 }
@@ -49,6 +54,8 @@ export interface PhoneConnection {
   secret: string;
 }
 export interface PhoneManifest {
+  version?: 2;
+  assets?: PhoneAsset[];
   editing?: PhoneEditing;
   name: string;
   prompt: string;
@@ -57,6 +64,25 @@ export interface PhoneManifest {
   height: number;
   duration: number;
   extension: string;
+}
+
+export interface PhoneAsset {
+  name: string;
+  bytes: number;
+  extension: string;
+  kind: "video" | "image" | "audio";
+  width: number;
+  height: number;
+  duration: number;
+}
+export const PHONE_MAX_ASSETS = 50;
+export function phoneAssetKind(extension: string): PhoneAsset["kind"] {
+  if (/^(mp4|mov|webm|m4v)$/.test(extension)) return "video";
+  if (/^(jpg|jpeg|png|webp|gif|avif)$/.test(extension)) return "image";
+  if (/^(mp3|m4a|wav|aac|ogg|flac)$/.test(extension)) return "audio";
+  throw new Error(
+    "Use MP4, MOV, WebM, JPG, PNG, WebP, GIF, AVIF, MP3, M4A, WAV, AAC, OGG, or FLAC files.",
+  );
 }
 
 export function phoneSecret() {
@@ -215,6 +241,61 @@ export function validatePhoneManifest(
   bytes: number,
 ): PhoneManifest {
   const m = value as PhoneManifest;
+  if (m?.version === 2) {
+    if (
+      !Array.isArray(m.assets) ||
+      !m.assets.length ||
+      m.assets.length > PHONE_MAX_ASSETS ||
+      !Number.isSafeInteger(bytes) ||
+      bytes < 1 ||
+      bytes > PHONE_MAX_BYTES ||
+      m.bytes !== bytes ||
+      typeof m.prompt !== "string" ||
+      m.prompt.length > 6000 ||
+      typeof m.name !== "string" ||
+      m.name.length > 200
+    )
+      throw new Error("Choose up to 50 assets, totaling no more than 1 GB.");
+    for (const a of m.assets) {
+      if (
+        !a ||
+        typeof a.name !== "string" ||
+        !a.name.length ||
+        a.name.length > 200 ||
+        !Number.isSafeInteger(a.bytes) ||
+        a.bytes < 1 ||
+        phoneAssetKind(a.extension) !== a.kind ||
+        ![a.width, a.height].every(
+          (n) => Number.isInteger(n) && n >= 0 && n <= 8192,
+        ) ||
+        (a.kind !== "audio" && (!a.width || !a.height)) ||
+        !Number.isFinite(a.duration) ||
+        a.duration < 0 ||
+        a.duration > 7200 ||
+        (a.kind !== "image" && !a.duration)
+      )
+        throw new Error(
+          "An asset has invalid dimensions, size, or duration (maximum two hours).",
+        );
+    }
+    if (m.assets.reduce((sum, a) => sum + a.bytes, 0) !== bytes)
+      throw new Error("Asset sizes do not match the transfer.");
+    const visual = m.assets.find((a) => a.kind !== "audio");
+    // Source images keep their original pixels; only the project canvas is bounded.
+    const width = visual?.width || 1920,
+      height = visual?.height || 1080;
+    const scale = Math.min(1, 7680 / Math.max(width, height));
+    return {
+      ...m,
+      width: Math.max(16, Math.round((width * scale) / 2) * 2),
+      height: Math.max(16, Math.round((height * scale) / 2) * 2),
+      duration: Math.max(1, ...m.assets.map((a) => a.duration || 5)),
+      editing:
+        m.editing === undefined ? undefined : validatePhoneEditing(m.editing),
+    };
+  }
+  if (m?.assets !== undefined || m?.version !== undefined)
+    throw new Error("Unsupported phone transfer version.");
   if (
     !m ||
     m.bytes !== bytes ||
@@ -233,5 +314,7 @@ export function validatePhoneManifest(
     throw new Error(
       "The video details are invalid. Use a video of up to two hours.",
     );
-  return m.editing === undefined ? m : { ...m, editing: validatePhoneEditing(m.editing) };
+  return m.editing === undefined
+    ? m
+    : { ...m, editing: validatePhoneEditing(m.editing) };
 }

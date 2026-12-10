@@ -25,6 +25,9 @@ import {
   ChevronDown,
   Film,
   Settings2,
+  Captions,
+  History,
+  Palette,
   Download,
   FilePlus2,
   Loader2,
@@ -63,7 +66,7 @@ import {
 } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Separator } from "@/components/ui/separator";
-import { PHONE_API } from "@/lib/studio/phone";
+import { ToolMenuItem, ToolMenuLabel } from "./ToolMenuItem";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@/components/ui/dropdown-menu";
 import ThemeToggle from "@/components/ThemeToggle";
 import { ChatPanel } from "@/components/studio/ChatPanel";
@@ -875,27 +878,29 @@ export function StudioApp() {
               <SheetTrigger asChild>
                 <Button type="button" variant="ghost" size="sm"><Settings2 /> Tools</Button>
               </SheetTrigger>
-              <SheetContent side="right" className="h-dvh w-full p-6 sm:max-w-sm">
-                <SheetHeader className="gap-2 p-0 pr-6">
+              <SheetContent side="right" className="h-dvh w-full gap-5 p-5 sm:max-w-sm">
+                <SheetHeader className="gap-2 px-3 pb-1 pt-2 pr-8">
                   <SheetTitle className="text-lg leading-none">Studio tools</SheetTitle>
                   <SheetDescription>Creation, sharing, and workspace settings.</SheetDescription>
                 </SheetHeader>
-                <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
-                  <Button variant="ghost" className="justify-start" disabled={readOnly || !doc?.project} onClick={() => { setToolsOpen(false); setRecordOpen(true); }}><Video /> Record video</Button>
-                  <Button variant="ghost" className="justify-start" disabled={status !== "connected"} onClick={() => { setToolsOpen(false); setVoicesOpen(true); }}><Mic /> Voice-over &amp; music</Button>
-                  <Button variant="ghost" className="justify-start" disabled={status !== "connected"} onClick={() => { setToolsOpen(false); setTranscriptionOpen(true); }}>Transcription</Button>
-                  {PHONE_API || SHARE_AVAILABLE ? <Separator className="my-1" /> : null}
+                <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
+                  <ToolMenuItem icon={Video} label="Record video" description="Record a clip with your camera." disabled={readOnly || !doc?.project} onClick={() => { setToolsOpen(false); setRecordOpen(true); }} />
+                  <ToolMenuItem icon={Mic} label="Voice-over & music" description="Set up voices and music generation." disabled={status !== "connected"} onClick={() => { setToolsOpen(false); setVoicesOpen(true); }} />
+                  <ToolMenuItem icon={Captions} label="Transcription" description="Set up speech-to-text for your videos." disabled={status !== "connected"} onClick={() => { setToolsOpen(false); setTranscriptionOpen(true); }} />
                   <PhoneDialog getBridge={studio.getBridge} supported={Boolean(info?.features?.includes("phone-transfer"))} />
-                  {SHARE_AVAILABLE ? <Button variant="ghost" className="justify-start" disabled={!doc?.project || status !== "connected"} onClick={() => { setToolsOpen(false); setShareOpen(true); }}><Share2 /> Share project</Button> : null}
-                  <Separator className="my-1" />
-                  <div className="flex items-center justify-between px-3 text-sm">
-                    Edit history
-                    <div className="flex gap-1">
+                  {SHARE_AVAILABLE ? <ToolMenuItem icon={Share2} label="Share project" description="Send an editable project with a private link." disabled={!doc?.project || status !== "connected"} onClick={() => { setToolsOpen(false); setShareOpen(true); }} /> : null}
+                  <div className="flex items-center gap-3 rounded-xl px-3 py-3">
+                    <ToolMenuLabel icon={History} label="Edit history" description="Undo or redo your latest changes." />
+                    <div className="flex shrink-0 gap-1">
                       <HeaderButton label="Undo (Ctrl+Z)" onClick={studio.undo} disabled={!studio.canUndo}><Undo2 className="size-4" /></HeaderButton>
                       <HeaderButton label="Redo (Ctrl+Shift+Z)" onClick={studio.redo} disabled={!studio.canRedo}><Redo2 className="size-4" /></HeaderButton>
                     </div>
                   </div>
-                  <div className="flex items-center justify-between px-3 text-sm">Theme <ThemeToggle /></div>
+                  <Separator className="my-3" />
+                  <div className="flex items-center gap-3 px-3 py-2">
+                    <ToolMenuLabel icon={Palette} label="Theme" description="Make the studio light or dark." />
+                    <ThemeToggle />
+                  </div>
                 </div>
               </SheetContent>
             </Sheet>

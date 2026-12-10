@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Image from "next/image";
+import { Smartphone } from "lucide-react";
+import { ToolMenuItem } from "./ToolMenuItem";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -108,9 +110,11 @@ export function PhoneDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="ghost" size="sm">
-          Phone
-        </Button>
+        <ToolMenuItem
+          icon={Smartphone}
+          label="Connect phone"
+          description="Send videos from your phone for AI editing."
+        />
       </DialogTrigger>
       <DialogContent className="max-w-md">
         <DialogHeader>

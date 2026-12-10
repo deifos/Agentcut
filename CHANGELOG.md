@@ -13,6 +13,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Improved
+
+- Refined the Studio tools drawer with aligned icons, descriptive labels, consistent hover states, and a single divider above Theme. Renamed Phone to Connect phone with an explanation of phone-to-studio video editing.
+
 ## [0.2.34] - 2026-12-09
 
 ### Fixed

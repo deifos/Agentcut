@@ -13,6 +13,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.2.36] - 2026-12-21
+
 ### Added
 
 - **Exact Claude versions.** Pick a version such as Opus 5.6 or Sonnet 5.5, or keep the latest of a family.

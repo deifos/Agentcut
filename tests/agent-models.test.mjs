@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { parse } from "smol-toml";
 import { codexAgent } from "../packages/agentcut/src/studio/agents/codex.ts";
 import { claudeAgent } from "../packages/agentcut/src/studio/agents/claude.ts";
-import { pickModel, pickEffort } from "../lib/studio/agents.ts";
+import { MODEL_ID } from "../packages/agentcut/src/studio/agents/index.ts";
+import { pickModel, pickEffort, searchModels } from "../lib/studio/agents.ts";
 
 test("Codex reads root TOML defaults and ignores inactive profiles", () => {
   const previous = process.env.CODEX_HOME;
@@ -48,4 +49,15 @@ test("both adapters pass model and effort on new and resumed turns", () => {
     assert.equal(config.model, run.model);
     assert.equal(config.model_reasoning_effort, run.effort);
   }
+});
+
+test("Claude offers exact versions next to the latest of each family, and search finds them", () => {
+  const { models } = claudeAgent.listModels();
+  assert.equal(new Set(models.map((model) => model.id)).size, models.length);
+  assert.ok(models.every((model) => MODEL_ID.test(model.id)));
+  // Choices saved before versions were offered still work.
+  for (const alias of ["fable", "opus", "sonnet", "haiku"]) assert.equal(pickModel({ id: "claude", models }, { claude: alias }), alias);
+  assert.deepEqual(searchModels(models, " OPUS 5.5 ").map((model) => model.id), ["claude-opus-5-5"]);
+  assert.deepEqual(searchModels(models, "gpt"), []);
+  assert.equal(searchModels(models, " ").length, models.length);
 });

@@ -248,13 +248,22 @@ export const claudeAgent: AgentAdapter = {
     return args;
   },
 
-  // Aliases: each always means the latest model of that family.
+  // The aliases always mean the latest model of that family; the rest are exact versions. Claude Code
+  // has no command that lists its models, so add new versions here.
   listModels: () => ({
     models: [
-      { id: "fable", label: "Fable" },
-      { id: "opus", label: "Opus" },
-      { id: "sonnet", label: "Sonnet" },
-      { id: "haiku", label: "Haiku" },
+      { id: "fable", label: "Fable (latest)" },
+      { id: "opus", label: "Opus (latest)" },
+      { id: "sonnet", label: "Sonnet (latest)" },
+      { id: "haiku", label: "Haiku (latest)" },
+      { id: "claude-fable-5-2", label: "Fable 5.2" },
+      { id: "claude-opus-5-6", label: "Opus 5.6" },
+      { id: "claude-opus-5-5", label: "Opus 5.5" },
+      { id: "claude-opus-5", label: "Opus 5" },
+      { id: "claude-sonnet-5-6", label: "Sonnet 5.6" },
+      { id: "claude-sonnet-5-5", label: "Sonnet 5.5" },
+      { id: "claude-sonnet-5", label: "Sonnet 5" },
+      { id: "claude-haiku-5-5", label: "Haiku 5.5" },
     ],
     defaultModel: null,
     efforts: ["low", "medium", "high", "xhigh", "max"],

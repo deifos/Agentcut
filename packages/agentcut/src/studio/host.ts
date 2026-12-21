@@ -206,7 +206,7 @@ export class StudioHost implements BridgeExtension {
     });
     this.phones = new PhoneTransfers({
       internal: this.paths.internal,
-      available: () => !this.chat.runningSlug() && !this.chat.queued().length && !localRenderSlug() && !resizeRunning(),
+      available: () => this.chat.isIdle() && !localRenderSlug() && !resizeRunning(),
       import: manifest => {
         if (manifest.assets) {
           const { slug } = createProject(this.paths, {
@@ -667,7 +667,7 @@ export class StudioHost implements BridgeExtension {
           // The chat that asked for it follows the new project. The page follows too, but only if it
           // shows that chat's project (`from`): elsewhere the user is busy with their own work.
           const from = typeof p.fromProject === "string" ? p.fromProject : null;
-          if (from && this.chat.runningSlug() === from) this.chat.moveRunningTurn(created.slug);
+          if (from) this.chat.moveRunningTurn(from, created.slug);
           this.emit("studio.projects", { projects: listProjects(this.paths) });
           this.emit("studio.open", { slug: created.slug, from });
           this.watchProject(created.slug);
@@ -749,7 +749,7 @@ export class StudioHost implements BridgeExtension {
         return this.monid.searchTikTok(p);
       case "studio.local.viral_plan": {
         const pending = this.discoveryPlans.get(String(p.searchId));
-        if (!pending || pending.cancelled || pending.slug !== this.chat.runningSlug()) {
+        if (!pending || pending.cancelled || !this.chat.isRunning(pending.slug)) {
           throw new StudioError("This discovery request is no longer active.", "cancelled");
         }
         pending.plan = viralSearchInput.parse(p);
@@ -862,8 +862,8 @@ export class StudioHost implements BridgeExtension {
     const id = String(p.searchId ?? "");
     const prompt = typeof p.prompt === "string" ? p.prompt.trim() : "";
     if (!id || !prompt || prompt.length > 2000) throw new StudioError("Enter a search request of up to 2,000 characters.");
-    if (this.chat.runningSlug() || this.chat.queued().length || this.discoveryPlans.size) {
-      throw new StudioError("Wait for the current agent task to finish, then search.", "busy");
+    if (!this.chat.canStart(slug) || this.discoveryPlans.size) {
+      throw new StudioError(this.chat.isBusy(slug) || this.discoveryPlans.size ? "Wait for the current agent task to finish, then search." : "Agents are already working on the most projects at once. Wait for one to finish, then search.", "busy");
     }
     const pending: { slug: string; messageId?: string; plan?: ViralSearchParams; cancelled: boolean } = { slug, cancelled: false };
     this.discoveryPlans.set(id, pending);
@@ -903,8 +903,8 @@ export class StudioHost implements BridgeExtension {
     path: string,
     options: { transcribe?: boolean; force?: boolean; agent?: unknown; model?: unknown; effort?: unknown },
   ) {
-    if (this.chat.runningSlug() || this.chat.queued().length) {
-      throw new StudioError("Wait for the current agent task to finish, then retry analysis.", "busy");
+    if (!this.chat.canStart(slug)) {
+      throw new StudioError(this.chat.isBusy(slug) ? "Wait for the current agent task to finish, then retry analysis." : "Agents are already working on the most projects at once. Wait for one to finish, then retry analysis.", "busy");
     }
     const initial = await this.analyzeReferenceRecipe(slug, path, options);
     if (initial.recipe.evidence.visualInspection === "agent_inspected") return initial;
@@ -1162,7 +1162,7 @@ export class StudioHost implements BridgeExtension {
     if (this.releases.list().some(job => job.slug === slug && !["ready", "failed", "cancelled"].includes(job.stage))) {
       throw new StudioError("A release video job is using this project. Cancel the video job first.", "busy");
     }
-    if (this.chat.runningSlug() === slug) {
+    if (this.chat.isRunning(slug)) {
       throw new StudioError("The agent is working on this project. Stop it first, then delete.", "busy");
     }
     this.chat.dropQueued(slug);

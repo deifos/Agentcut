@@ -47,3 +47,15 @@ test("page work releases after an error and status remains callable", async () =
   assert.equal(gate.status(), null);
   assert.equal(HEAVY_PAGE_TOOLS.has("studio_page_status"), false);
 });
+
+test("an agent waiting for its project to be opened doesn't block the open project's agent", async () => {
+  const gate = new PageWorkGate();
+  let open;
+  const waiting = gate.run("studio_capture_frames", async () => "background", () => new Promise((resolve) => { open = resolve; }));
+  assert.equal(gate.status(), null);
+  assert.equal(await gate.run("studio_capture_frames", async () => "open"), "open");
+  open();
+  assert.equal(await waiting, "background");
+  await assert.rejects(gate.run("studio_capture_frames", async () => "never", async () => { throw new Error("not opened"); }), /not opened/);
+  assert.equal(gate.status(), null);
+});

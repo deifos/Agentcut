@@ -13,6 +13,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **Exact Claude versions.** Pick a version such as Opus 5.6 or Sonnet 5.5, or keep the latest of a family.
+
+### Changed
+
+- **One picker for agent, model and thinking level.** A single button under the message box opens a panel
+  with the agents, a searchable model list and the thinking levels.
+- **Agents work on several projects at once.** A message in one project no longer waits for the agent in
+  another. Up to three projects run together; messages to the same project still run in order, and "Run now"
+  only stops the agent of its own project.
+
+### Fixed
+
+- Opening another project while one plays no longer starts the new project's preview, and
+  the new project opens at its start.
+- An agent waiting for you to open its project no longer blocks frame captures in the open project.
+
 ## [0.2.35] - 2026-12-10
 
 ### Improved

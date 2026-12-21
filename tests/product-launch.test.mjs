@@ -321,6 +321,21 @@ test("a completed tutorial shows its actual question near the composer and a rep
   assert.equal(await page.evaluate(`${prompt} === null`), true);
 });
 
+test("a queued message says what it waits for, and only offers Run now over its own project's agent", options, async () => {
+  const queued = { id: "q", role: "user", at: 2, text: "Later", status: "queued" };
+  const labels = () => page.evaluate('({ text: document.body.innerText, now: Boolean(document.querySelector("[aria-label=\'Run now\']")) })');
+  await page.evaluate(`api.mount({ chat: ${JSON.stringify({ messages: [queued], running: null, sessionId: null })} })`); await tick();
+  const elsewhere = await labels();
+  assert.match(elsewhere.text, /Waiting to start/);
+  assert.equal(elsewhere.now, false);
+  assert.equal(await page.evaluate('Boolean(document.querySelector("[aria-label=\'Queue message\']"))'), true);
+  const working = { id: "w", role: "assistant", at: 1, parts: [], status: "running" };
+  await page.evaluate(`api.mount({ chat: ${JSON.stringify({ messages: [working, queued], running: "w", sessionId: null })} })`); await tick();
+  const here = await labels();
+  assert.doesNotMatch(here.text, /Waiting to start/);
+  assert.equal(here.now, true);
+});
+
 test("failed reply keeps the question and draft; queued replies and generation hide stale waiting", options, async () => {
   await page.evaluate(`api.mount({ chat: ${JSON.stringify(waitingChat())} }, true)`); await tick();
   await type("Use a voiceover.");

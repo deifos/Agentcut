@@ -668,8 +668,7 @@ test("Reference recipe handles speech, silent videos, partial evidence, persiste
     paths,
     analyzeReferenceRecipe: async () => ({ recipe: silentRecipe, recipePath: silentRecipe.artifacts.recipe }),
     chat: {
-      runningSlug: () => null,
-      queued: () => [],
+      canStart: () => true,
       send: async (_slug, prompt, _context, agent, model, effort) => {
         assert.match(prompt, /Analyze this reference only/);
         assert.match(prompt, /Do not edit the project/);

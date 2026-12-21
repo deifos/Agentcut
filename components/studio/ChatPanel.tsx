@@ -9,7 +9,6 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowUp,
   Bot,
-  ChevronDown,
   Clock,
   Pencil,
   SkipForward,
@@ -39,6 +38,7 @@ import {
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { AgentModelPicker } from "@/components/studio/AgentModelPicker";
 import { ChatSlugContext, StepImages } from "@/components/studio/StepImages";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Button } from "@/components/ui/button";
@@ -64,15 +64,6 @@ import {
 } from "@/components/ui/message-scroller";
 import { Spinner } from "@/components/ui/spinner";
 import { Badge } from "@/components/ui/badge";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { useAgentName } from "@/components/studio/StudioAgent";
 import { StylePoster } from "@/components/studio/styles/StylesGallery";
 import { SpeakButton, useSpeechInput } from "@/components/studio/SpeakButton";
@@ -465,12 +456,15 @@ function ContextHint({
 function QueuedBubble({
   message,
   position,
+  running,
   onEdit,
   onRemove,
   onRunNow,
 }: {
   message: ChatMessage;
   position: number;
+  /** This project's agent is working (else the message waits for agents in other projects). */
+  running: boolean;
   onEdit(text: string): Promise<void>;
   onRemove(): void;
   onRunNow(): void;
@@ -549,7 +543,7 @@ function QueuedBubble({
         <div className="flex items-center gap-0.5">
           <Badge variant="secondary" className="gap-1 text-[10px]">
             <Clock className="size-3" />
-            {position === 1 ? "Next" : `Queued · ${position}`}
+            {position > 1 ? `Queued · ${position}` : running ? "Next" : "Waiting to start"}
           </Badge>
           <Tooltip>
             <TooltipTrigger asChild>
@@ -565,20 +559,22 @@ function QueuedBubble({
             </TooltipTrigger>
             <TooltipContent>Edit before it runs</TooltipContent>
           </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                aria-label="Run now"
-                onClick={onRunNow}
-              >
-                <SkipForward />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Stop {agentName} and run this now</TooltipContent>
-          </Tooltip>
+          {running ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label="Run now"
+                  onClick={onRunNow}
+                >
+                  <SkipForward />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Stop {agentName} and run this now</TooltipContent>
+            </Tooltip>
+          ) : null}
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
@@ -596,166 +592,6 @@ function QueuedBubble({
         </div>
       ) : null}
     </div>
-  );
-}
-
-/** Switch the agent that answers the next message (Claude Code, Codex…) and its model. */
-function AgentPicker({
-  agent,
-  agents,
-  onChange,
-  model,
-  onModelChange,
-  separateModel = false,
-}: {
-  agent: AgentInfo | null;
-  agents: AgentInfo[];
-  onChange(id: string): void;
-  model: string | null;
-  onModelChange(agentId: string, model: string | null): void;
-  separateModel?: boolean;
-}) {
-  const models = agent?.found ? (agent.models ?? []) : [];
-  const modelLabel = models.find((m) => m.id === model)?.label;
-  const defaultLabel = agent?.defaultModel
-    ? `Default (${models.find((m) => m.id === agent.defaultModel)?.label ?? agent.defaultModel})`
-    : "Default";
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger className="flex min-w-0 items-center gap-1 rounded-md px-1.5 py-1 text-xs font-bold hover:bg-muted">
-        <span>{agent?.name ?? "Agent"}</span>
-        <span className="truncate text-[11px] font-normal text-muted-foreground">
-          {!agent?.found
-            ? "not installed"
-            : separateModel ? "" : modelLabel
-              ? `· ${modelLabel}`
-              : defaultLabel}
-        </span>
-        <ChevronDown className="size-3 shrink-0 text-muted-foreground" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-64">
-        {agents.length > 1 && (
-          <>
-            <DropdownMenuLabel className="text-[11px] font-normal text-muted-foreground">
-              Who answers your next message. Switching keeps the conversation.
-            </DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            <DropdownMenuRadioGroup
-              value={agent?.id ?? ""}
-              onValueChange={onChange}
-            >
-              {agents.map((option) => (
-                <DropdownMenuRadioItem
-                  key={option.id}
-                  value={option.id}
-                  disabled={!option.found}
-                  className="text-xs"
-                >
-                  <span className="font-semibold">{option.product}</span>
-                  <span className="ml-auto text-[11px] text-muted-foreground">
-                    {option.found ? (option.version ?? "") : "not installed"}
-                  </span>
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </>
-        )}
-        {!separateModel && agent && models.length > 0 && (
-          <>
-            {agents.length > 1 && <DropdownMenuSeparator />}
-            <DropdownMenuLabel className="text-[11px] font-normal text-muted-foreground">
-              {agent.name} model
-            </DropdownMenuLabel>
-            <DropdownMenuRadioGroup
-              value={model ?? ""}
-              onValueChange={(id) => onModelChange(agent.id, id || null)}
-            >
-              <DropdownMenuRadioItem value="" className="text-xs">
-                {defaultLabel}
-              </DropdownMenuRadioItem>
-              {models.map((option) => (
-                <DropdownMenuRadioItem
-                  key={option.id}
-                  value={option.id}
-                  className="text-xs"
-                >
-                  {option.label}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
-function ModelPicker({ agent, model, onChange }: {
-  agent: AgentInfo;
-  model: string | null;
-  onChange(agentId: string, model: string | null): void;
-}) {
-  const models = agent.models ?? [];
-  const current = models.find((item) => item.id === (model ?? agent.defaultModel));
-  return <DropdownMenu>
-    <DropdownMenuTrigger className="flex min-w-0 items-center gap-1 rounded-md px-2 py-1 text-xs" aria-label="Model for next request">Model: {current?.label ?? "Default"}<ChevronDown className="size-3" /></DropdownMenuTrigger>
-    <DropdownMenuContent align="start">
-      <DropdownMenuLabel>Model for next request</DropdownMenuLabel>
-      <DropdownMenuRadioGroup value={model ?? ""} onValueChange={(id) => onChange(agent.id, id || null)}>
-        <DropdownMenuRadioItem value="">Default</DropdownMenuRadioItem>
-        {models.map((item) => <DropdownMenuRadioItem key={item.id} value={item.id}>{item.label}</DropdownMenuRadioItem>)}
-      </DropdownMenuRadioGroup>
-    </DropdownMenuContent>
-  </DropdownMenu>;
-}
-
-const EFFORT_LABELS: Record<string, string> = { xhigh: "Extra high" };
-const effortLabel = (effort: string) =>
-  EFFORT_LABELS[effort] ?? effort.charAt(0).toUpperCase() + effort.slice(1);
-
-/** How hard the agent thinks on the next message (the CLI's own levels). */
-function EffortPicker({
-  agent,
-  efforts,
-  effort,
-  onChange,
-}: {
-  agent: AgentInfo;
-  efforts: string[];
-  effort: string | null;
-  onChange(agentId: string, effort: string | null): void;
-}) {
-  const fallback = agent.defaultEffort && efforts.includes(agent.defaultEffort) ? effortLabel(agent.defaultEffort) : null;
-  return (
-    <DropdownMenu>
-      <TooltipHint content="Thinking level">
-        <DropdownMenuTrigger
-          className="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
-        >
-          Thinking: {effort ? effortLabel(effort) : (fallback ?? "Default")}
-          <ChevronDown className="size-3" />
-        </DropdownMenuTrigger>
-      </TooltipHint>
-      <DropdownMenuContent align="start" className="w-48">
-        <DropdownMenuLabel className="text-[11px] font-normal text-muted-foreground">
-          Thinking level. Higher is slower and uses more of your plan.
-        </DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuRadioGroup
-          value={effort ?? ""}
-          onValueChange={(value) => onChange(agent.id, value || null)}
-        >
-          <DropdownMenuRadioItem value="" className="text-xs">
-            {fallback ? `Default (${fallback})` : "Default"}
-          </DropdownMenuRadioItem>
-          {efforts.map((level) => (
-            <DropdownMenuRadioItem key={level} value={level} className="text-xs">
-              {effortLabel(level)}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
   );
 }
 
@@ -993,7 +829,9 @@ export function ChatPanel({
 
   const agentName = agent?.name ?? "Agent";
   const agentMissing = agent && !agent.found;
-  const sendAction = running ? "Press Send to queue this request." : "Press Send to start.";
+  // Behind this project's running or waiting messages.
+  const willQueue = running || chat.messages.some((m) => m.role === "user" && m.status === "queued");
+  const sendAction = willQueue ? "Press Send to queue this request." : "Press Send to start.";
   const musicSummary = selectedMusic ? selectedMusic.id === "auto" ? "choose suitable music" : `add ${selectedMusic.name}` : "";
   const readiness = disabled ? "Open a project and connect the helper to start."
     : agentMissing ? `Install ${agent.product} before you send a request.`
@@ -1017,13 +855,15 @@ export function ChatPanel({
     <div className="chat-agent-controls flex min-h-10 shrink-0 flex-wrap items-center gap-2 border-b border-border/60 px-3">
           <Bot className="size-4" />
           {agents.length > 1 || (agent?.found && agent.models?.length) ? (
-            <AgentPicker
-              separateModel={simple}
+            <AgentModelPicker
               agent={agent}
               agents={agents}
-              onChange={onAgentChange}
+              onAgentChange={onAgentChange}
               model={model}
               onModelChange={onModelChange}
+              efforts={efforts}
+              effort={effort}
+              onEffortChange={onEffortChange}
             />
           ) : (
             <>
@@ -1036,15 +876,6 @@ export function ChatPanel({
                     : ""}
               </span>
             </>
-          )}
-          {simple && agent?.found && agent.models?.length ? <ModelPicker agent={agent} model={model} onChange={onModelChange} /> : null}
-          {agent?.found && efforts.length > 0 && (
-            <EffortPicker
-              agent={agent}
-              efforts={efforts}
-              effort={effort}
-              onChange={onEffortChange}
-            />
           )}
           <Tooltip>
             <TooltipTrigger asChild>
@@ -1148,6 +979,7 @@ export function ChatPanel({
                           <QueuedBubble
                             message={message}
                             position={queuedIds.indexOf(message.id) + 1}
+                            running={running}
                             onEdit={(value) => onEditQueued(message.id, value)}
                             onRemove={async () => {
                               const confirmed = await confirmDestructive({
@@ -1392,8 +1224,8 @@ export function ChatPanel({
                 <TooltipHint content={
                     uploading
                       ? "Adding files…"
-                      : running
-                        ? `Queue: runs when ${agentName} is done`
+                      : willQueue
+                        ? running ? `Queue: runs when ${agentName} is done` : "Queue: runs after the waiting message"
                         : "Send"
                   }>
                   <InputGroupButton
@@ -1402,10 +1234,10 @@ export function ChatPanel({
                     size="icon-sm"
                     onClick={() => void send()}
                     disabled={!requestReady || sending || disabled || Boolean(agentMissing) || uploading > 0 || dictating}
-                    aria-label={running ? "Queue message" : "Send"}
+                    aria-label={willQueue ? "Queue message" : "Send"}
                     className={cn("rounded-full", !running && "ml-auto")}
                   >
-                    {sending ? <Spinner /> : running ? <Clock /> : <ArrowUp />}
+                    {sending ? <Spinner /> : willQueue ? <Clock /> : <ArrowUp />}
                   </InputGroupButton>
                 </TooltipHint>
               ) : null}

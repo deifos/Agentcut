@@ -128,6 +128,10 @@ export function forgetProject(paths: WorkspacePaths, slug: string) {
     const path = join(paths.render, name);
     if (existsSync(path)) remove(path, "project deleted");
   }
+  for (const name of [`${slug}.mcp.json`, `${slug}.settings.json`]) {
+    const path = join(paths.chat, name);
+    if (existsSync(path)) remove(path, "project deleted");
+  }
 }
 
 export function sweepWorkspace(paths: WorkspacePaths, { renderingSlug }: { renderingSlug: string | null }) {

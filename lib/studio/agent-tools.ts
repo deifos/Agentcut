@@ -337,7 +337,8 @@ async function checkPreview(
     }
     // StudioPreview puts the user's mute choice back once `checking` ends (also on a new player).
     context.previewPerf.setChecking(false);
-    if (wasPlaying) current?.play();
+    // Not on another project the user opened meanwhile.
+    if (wasPlaying && context.getDoc()?.slug === doc.slug) current?.play();
   }
   const report = recorder.report();
   context.previewPerf.setReport(report);
@@ -378,7 +379,10 @@ export async function runStudioTool(
   context: StudioToolContext,
 ): Promise<unknown> {
   const run = () => runStudioToolInternal(method, rawParams, context);
-  return HEAVY_PAGE_TOOLS.has(method) ? pageWork.run(method, run) : run();
+  if (!HEAVY_PAGE_TOOLS.has(method)) return run();
+  const { project } = asRecord(rawParams);
+  const elsewhere = typeof project === "string" && project && project !== context.getDoc()?.slug;
+  return pageWork.run(method, run, elsewhere ? () => context.waitForProject(project) : undefined);
 }
 
 async function runStudioToolInternal(

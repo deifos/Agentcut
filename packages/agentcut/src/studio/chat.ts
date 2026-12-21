@@ -63,6 +63,8 @@ interface ChatFile {
 }
 
 const MAX_MESSAGES = 400;
+/** Projects whose agents may work at the same time (each is a CLI process on the user's plan and memory). */
+export const MAX_RUNNING_TURNS = 3;
 /** The agent of chats saved before the `agent` field existed. */
 const LEGACY_AGENT = "claude";
 
@@ -136,7 +138,7 @@ function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" ? (value as Record<string, unknown>) : {};
 }
 
-/** A message sent while the agent was busy. Its context (and agent) is captured when it was sent. */
+/** A message sent while its project's agent was busy, or while MAX_RUNNING_TURNS others were. Its context (and agent) is captured when it was sent. */
 interface QueuedMessage {
   slug: string;
   messageId: string;
@@ -149,8 +151,13 @@ interface QueuedMessage {
 
 export class ChatEngine {
   private readonly turns = new Map<string, Turn>();
-  /** One agent at a time: messages wait here and run in order when the current turn ends. */
+  /**
+   * One agent per project (two runs in the same folder overwrite each other): a project's messages
+   * wait here and run in order. Other projects run alongside, up to MAX_RUNNING_TURNS.
+   */
   private readonly queue: QueuedMessage[] = [];
+  /** Projects whose next queued message is being started (its agent is being looked up). */
+  private readonly starting = new Set<string>();
 
   constructor(private readonly deps: ChatEngineDeps) {}
 
@@ -250,9 +257,28 @@ export class ChatEngine {
     return { ok: true, cancelled: true };
   }
 
-  /** The running turn (there is at most one). */
-  runningSlug(): string | null {
-    return [...this.turns.keys()][0] ?? null;
+  /** The agent is working on this project. */
+  isRunning(slug: string) {
+    return this.turns.has(slug);
+  }
+
+  /** Nothing is running or waiting in any project. */
+  isIdle() {
+    return this.turns.size === 0 && this.starting.size === 0 && this.queue.length === 0;
+  }
+
+  /** This project has a message running or waiting. */
+  isBusy(slug: string) {
+    return this.turns.has(slug) || this.starting.has(slug) || this.queue.some((q) => q.slug === slug);
+  }
+
+  /** A message sent to this project now would start right away. */
+  canStart(slug: string) {
+    return !this.isBusy(slug) && this.hasFreeSlot();
+  }
+
+  private hasFreeSlot() {
+    return this.turns.size + this.starting.size < MAX_RUNNING_TURNS;
   }
 
   /**
@@ -260,10 +286,9 @@ export class ChatEngine {
    * it, so the new project's chat shows the work in progress and later messages resume
    * the same session there.
    */
-  moveRunningTurn(to: string) {
-    const from = this.runningSlug();
-    if (!from || from === to) return false;
-    const turn = this.turns.get(from)!;
+  moveRunningTurn(from: string, to: string) {
+    const turn = this.turns.get(from);
+    if (!turn || from === to) return false;
     const source = this.load(from);
     const target = this.load(to);
     const moving = source.messages.filter((m) => !target.messages.some((t) => t.id === m.id));
@@ -284,6 +309,9 @@ export class ChatEngine {
       status: "done",
       parts: [{ type: "text", text: `${turn.agent.name} created the project **${to}** and moved this conversation there.` }],
     });
+    // The session goes with the turn, which is still using it. The old project is free now, and its next
+    // message starts a session of its own (with the earlier messages, see startTurn).
+    source.sessionId = null;
     this.save(from, source);
     this.turns.delete(from);
     turn.slug = to;
@@ -308,7 +336,9 @@ export class ChatEngine {
     return true;
   }
 
+  /** Stop everything, waiting messages included (the helper is closing). */
   cancelAll() {
+    this.queue.length = 0;
     for (const slug of [...this.turns.keys()]) this.cancel(slug);
   }
 
@@ -436,7 +466,7 @@ export class ChatEngine {
 
     // The context (playhead, selection, pointed-at files) is taken now, when the user sent it.
     const { attachments, references } = this.buildContext(slug, frozen, adapter);
-    const busy = this.turns.size > 0 || this.queue.length > 0;
+    const busy = !this.canStart(slug);
     const userMessage: ChatMessage = {
       id: randomUUID(),
       role: "user",
@@ -451,10 +481,9 @@ export class ChatEngine {
 
     // Frozen now: a queued message keeps the playhead and selection it was sent with.
     if (busy) {
-      // One agent at a time: two runs writing the same workspace overwrite each other.
       this.queue.push({ slug, messageId: userMessage.id, text: trimmed, agentId: adapter.id, model: resolved.model, effort: resolved.effort, context: frozen });
       debugLog(`chat ${slug}: queued (${this.queue.length} waiting)`);
-      return { queued: true, position: this.queue.length, userMessageId: userMessage.id };
+      return { queued: true, position: this.queue.filter((q) => q.slug === slug).length, userMessageId: userMessage.id };
     }
     const turnId = this.startTurn(slug, resolved, frozen, trimmed, userMessage.id);
     return { turnId, userMessageId: userMessage.id };
@@ -467,7 +496,8 @@ export class ChatEngine {
     const file = this.load(slug);
     // Another agent owns the saved session: start a new one and pass the conversation along.
     const switching = Boolean(file.sessionId) && file.agent !== adapter.id;
-    const handoff = switching ? this.handoff(file, agents, adapter, userMessageId) : "";
+    // So does a chat whose session moved to another project (empty when there are no earlier messages).
+    const handoff = switching || !file.sessionId ? this.handoff(file, agents, adapter, userMessageId) : "";
     const assistant: ChatMessage = {
       id: randomUUID(),
       role: "assistant",
@@ -483,29 +513,46 @@ export class ChatEngine {
     return assistant.id;
   }
 
-  /** Start the next queued message once nothing is running. */
-  private async drain() {
-    if (this.turns.size > 0) return;
-    const next = this.queue.shift();
-    if (!next) return;
-    const file = this.load(next.slug);
-    const message = file.messages.find((m) => m.id === next.messageId);
-    if (message) {
-      // It moves down to where the answer will start, so each answer follows its message.
-      delete message.status;
-      message.at = Date.now();
-      file.messages = [...file.messages.filter((m) => m.id !== message.id), message];
-      this.save(next.slug, file);
-      this.deps.emit("studio.chat", { slug: next.slug, kind: "dequeue", message });
+  /** Start waiting messages, in order, for every project that is free while there are slots. */
+  private drain() {
+    while (this.hasFreeSlot()) {
+      const next = this.queue.find((q) => !this.turns.has(q.slug) && !this.starting.has(q.slug));
+      if (!next) return;
+      this.starting.add(next.slug);
+      void this.startQueued(next).catch((error) => debugLog(`chat queue: ${error instanceof Error ? error.message : String(error)}`));
     }
+  }
+
+  private async startQueued(next: QueuedMessage) {
+    const { slug } = next;
+    let resolved: ResolvedAgent | null = null;
+    let problem: unknown;
     try {
-      const resolved = await this.resolveAgent(next.slug, next.agentId, next.model, next.effort);
-      if (this.turns.size > 0) {
-        this.queue.unshift(next);
-        return;
+      resolved = await this.resolveAgent(slug, next.agentId, next.model, next.effort);
+    } catch (error) {
+      problem = error;
+    }
+    this.starting.delete(slug);
+    // It stayed in the queue meanwhile: it may have been removed, or another message moved ahead of it.
+    if (this.queue.find((q) => q.slug === slug) !== next) {
+      this.drain();
+      return;
+    }
+    this.queue.splice(this.queue.indexOf(next), 1);
+    try {
+      const file = this.load(slug);
+      const message = file.messages.find((m) => m.id === next.messageId);
+      if (message) {
+        // It moves down to where the answer will start, so each answer follows its message.
+        delete message.status;
+        message.at = Date.now();
+        file.messages = [...file.messages.filter((m) => m.id !== message.id), message];
+        this.save(slug, file);
+        this.deps.emit("studio.chat", { slug, kind: "dequeue", message });
       }
-      debugLog(`chat ${next.slug}: starting queued message (${this.queue.length} still waiting)`);
-      this.startTurn(next.slug, resolved, next.context, next.text, next.messageId);
+      if (!resolved) throw problem;
+      debugLog(`chat ${slug}: starting queued message (${this.queue.length} still waiting)`);
+      this.startTurn(slug, resolved, next.context, next.text, next.messageId);
     } catch (error) {
       // The agent went missing since the message was queued: say so in the chat, then go on.
       const failed: ChatMessage = {
@@ -516,15 +563,14 @@ export class ChatEngine {
         status: "error",
         error: error instanceof Error ? error.message : String(error),
       };
-      this.upsertMessage(next.slug, failed);
-      this.deps.emit("studio.chat", { slug: next.slug, kind: "done", message: failed });
-      void this.drain();
+      try {
+        this.upsertMessage(slug, failed);
+        this.deps.emit("studio.chat", { slug, kind: "done", message: failed });
+      } finally {
+        // Even when the chat can't be saved: other projects' messages may be waiting.
+        this.drain();
+      }
     }
-  }
-
-  /** The waiting messages, in order (for the page). */
-  queued() {
-    return this.queue.map((q, index) => ({ slug: q.slug, messageId: q.messageId, position: index + 1 }));
   }
 
   /** Edit a message that hasn't started yet. */
@@ -556,15 +602,14 @@ export class ChatEngine {
     return { ok: true, removed: true };
   }
 
-  /** "Stop and send this now": move it to the front and stop the running turn. */
+  /** "Stop and send this now": move it to the front and stop this project's running turn (never another project's). */
   sendQueuedNow(slug: string, messageId: string) {
     const index = this.queue.findIndex((q) => q.slug === slug && q.messageId === messageId);
     if (index < 0) throw new StudioError("That message already started or was removed.", "not_queued");
     const [item] = this.queue.splice(index, 1);
     this.queue.unshift(item);
-    const running = this.runningSlug();
-    if (running) this.cancel(running);
-    else void this.drain();
+    if (this.turns.has(slug)) this.cancel(slug);
+    else this.drain();
     return { ok: true };
   }
 
@@ -584,14 +629,17 @@ export class ChatEngine {
     sessionId: string | null,
     isRetry: boolean,
   ) {
+    // One set per project: another project's agent may be starting at the same moment.
+    const configDir = this.deps.paths.chat;
+    mkdirSync(configDir, { recursive: true });
     const run = {
       prompt,
       sessionId,
       images,
       workspace: this.deps.paths.root,
       mcp: { ...this.deps.mcp, env: { ...this.deps.mcp.env, AGENTCUT_PROJECT: slug } },
-      mcpConfigPath: join(this.deps.paths.internal, "chat-mcp.json"),
-      settingsPath: this.deps.paths.agentSettings,
+      mcpConfigPath: join(configDir, `${slug}.mcp.json`),
+      settingsPath: join(configDir, `${slug}.settings.json`),
       allowShell: this.deps.allowBash,
       readDirs: this.deps.addDirs,
       shellDomains: this.deps.shellDomains,
@@ -660,7 +708,7 @@ export class ChatEngine {
       this.turns.delete(slug);
       if (turn.resetUsage !== undefined) {
         this.finishResetTurn(turn);
-        void this.drain().catch((error) => debugLog(`chat queue: ${error instanceof Error ? error.message : String(error)}`));
+        this.drain();
         return;
       }
       if (!turn.cancelled && !turn.gotResult && sessionId && agent.isLostSession(turn.stderr) && !turn.retriedWithoutResume) {
@@ -680,7 +728,7 @@ export class ChatEngine {
       this.finishRunningTools(assistant, assistant.status === "done" ? "done" : "error");
       this.upsertMessage(slug, assistant);
       this.deps.emit("studio.chat", { slug, kind: "done", message: assistant, projectTokens: this.load(slug).projectTokens });
-      void this.drain().catch((error) => debugLog(`chat queue: ${error instanceof Error ? error.message : String(error)}`));
+      this.drain();
     });
   }
 

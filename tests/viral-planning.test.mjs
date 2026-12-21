@@ -12,8 +12,8 @@ function fixture({ save = true, hold = false } = {}) {
   let selection;
   let messages = [];
   host.chat = {
-    runningSlug: () => running,
-    queued: () => [],
+    canStart: () => running === null,
+    isRunning: (slug) => running === slug,
     send: async (slug, _text, _context, agent, model, effort) => {
       selection = { agent, model, effort };
       running = slug;

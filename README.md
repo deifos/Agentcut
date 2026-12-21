@@ -32,7 +32,9 @@ The studio opens in **Simple view**: the chat on the left, the video in the cent
 such as **Styles**, **Style Spy**, **Add music**, **Remove filler words**, **Add captions** and
 **Make it shorter**. Pick a format (16:9, 9:16, 1:1 or 4:5) above the preview. On an empty project,
 upload footage, record yourself, or describe a new video with text, voice, files or a product link.
-Choose the agent (Claude Code or Codex), model and thinking level under the message box.
+Choose the agent (Claude Code or Codex), the model (the latest of a family or an exact version) and the
+thinking level from one button under the message box. Agents can work on up to three projects at the same
+time; more messages to the same project wait their turn. To check frames, an agent needs its project open.
 
 Select **Advanced editor** for the full studio: a multitrack timeline, the clip inspector, assets,
 renders and project settings, plus the Styles, Style Spy and Cinematic tabs. **Simple view** switches back.

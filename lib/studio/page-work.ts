@@ -9,7 +9,12 @@ export class PageWorkGate {
       : null;
   }
 
-  async run<T>(method: string, task: () => Promise<T>): Promise<T> {
+  /**
+   * `before` runs outside the gate: agents work on several projects at once, and one that waits for the
+   * user to open its project must not keep the open project's agent from looking at its frames.
+   */
+  async run<T>(method: string, task: () => Promise<T>, before?: () => Promise<void>): Promise<T> {
+    if (before) await before();
     const busy = this.status();
     if (busy) {
       throw new Error(

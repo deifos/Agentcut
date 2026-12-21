@@ -58,6 +58,19 @@ export function pickEffort(agent: AgentInfo | null, model: string | null, choice
   return effort && effortsFor(agent, model).includes(effort) ? effort : null;
 }
 
+const EFFORT_LABELS: Record<string, string> = { xhigh: "Extra high" };
+
+/** How a thinking level is shown (the CLIs use one plain word). */
+export function effortLabel(effort: string) {
+  return EFFORT_LABELS[effort] ?? effort.charAt(0).toUpperCase() + effort.slice(1);
+}
+
+/** The models matching every word of a search, by label or id. */
+export function searchModels<T extends { id: string; label: string }>(models: T[], query: string) {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  return models.filter((model) => words.every((word) => `${model.label} ${model.id}`.toLowerCase().includes(word)));
+}
+
 /** A choice per agent ({ claude: "opus" }), kept in localStorage; read with useSyncExternalStore. */
 function perAgentStore(key: string) {
   const listeners = new Set<() => void>();

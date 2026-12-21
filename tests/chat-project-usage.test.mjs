@@ -74,7 +74,7 @@ test("queued context is copied before agent lookup and cannot follow later edito
     context.references[0].path = "changed.md";
     return { adapter: codexAgent, model: null, effort: null };
   };
-  engine.turns.set("busy", {});
+  engine.turns.set("first", {});
   await engine.send("first", "Make a video", context);
   assert.deepEqual(engine.queue[0].context.selectedClipIds, ["original"]);
   assert.equal(engine.queue[0].context.references[0].path, "notes.md");

@@ -4,6 +4,7 @@ import { ProjectPicker } from "./ProjectPicker";
 const ClipCanvas = dynamic(() => import("./ClipCanvas"), { ssr: false });
 import { dateLabel, localDateKey } from "@/lib/studio/project-folders";
 import { ReleaseVideoStatus } from "./ReleaseVideoStatus";
+import { usePlaying } from "@/components/studio/usePlaying";
 import { useScrubber } from "@/components/studio/useScrubber";
 import { usePreviewProxies } from "@/lib/studio/use-preview-proxies";
 import { ConfirmHost, confirmDestructive, isConfirmOpen } from "@/components/studio/ConfirmHost";
@@ -230,7 +231,7 @@ export function StudioApp() {
   );
   const efforts = agentPickable ? effortsFor(agent, model) : [];
   const effort = agentPickable ? pickEffort(agent, model, effortChoices) : null;
-  const [playing, setPlaying] = useState(false);
+  const [playing, setPlaying] = usePlaying(doc?.slug ?? null);
   const [drawingOpen, setDrawingOpen] = useState(false);
   const [canvasOpen, setCanvasOpen] = useState(() => new URLSearchParams(window.location.search).get("view") === "canvas");
   const [simple, setSimple] = useState(!canvasOpen);

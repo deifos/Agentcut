@@ -88,7 +88,9 @@ test("deleting a project removes what was made for it outside its folder", () =>
     file(join(paths.render, "public-p", "assets", "a.mp4"));
     file(join(paths.render, "p.props.json"));
     file(join(paths.render, "other.props.json"));
+    for (const name of ["p.mcp.json", "p.settings.json", "other.mcp.json"]) file(join(paths.chat, name));
     forgetProject(paths, "p");
+    assert.deepEqual(["p.mcp.json", "p.settings.json", "other.mcp.json"].map((name) => existsSync(join(paths.chat, name))), [false, false, true]);
     assert.equal(existsSync(join(paths.render, "public-p")), false);
     assert.equal(existsSync(join(paths.render, "p.props.json")), false);
     assert.equal(existsSync(join(paths.render, "other.props.json")), true);

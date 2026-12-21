@@ -18,6 +18,7 @@ import {
 } from "@/lib/studio/bridge";
 import { forgetDecodedAudio } from "@/lib/studio/audio/decode";
 import { evaluateStudioBundle, fetchStudioBundle } from "@/lib/studio/bundle";
+import { usePlayheadReset } from "@/components/studio/usePlaying";
 import { createFrameStore } from "@/lib/studio/frame-store";
 import { createPreviewPerfStore } from "@/lib/studio/preview-perf";
 import { formatBytes } from "@/lib/studio/format";
@@ -271,6 +272,8 @@ export function useStudioController() {
   useLayoutEffect(() => {
     latest.current = { doc, loaded, variant, selection, assets };
   });
+
+  usePlayheadReset(frameStore, doc?.slug ?? null);
 
   // ---------------------------------------------------------------------------
   // Bundles

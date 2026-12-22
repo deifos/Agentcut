@@ -1113,25 +1113,26 @@ html {
   contain: content;
 }
 
-/* Motion Studio: thin, quiet scrollbars (the native ones look heavy on Windows). */
-.studio-app * {
+/* Motion Studio: thin, quiet scrollbars (the native ones look heavy on Windows).
+   Dialogs, sheets, menus and popovers render outside .studio-app. */
+:is(.studio-app, [data-slot="dialog-content"], [data-slot="sheet-content"], [data-radix-popper-content-wrapper]) * {
   scrollbar-width: thin;
   scrollbar-color: color-mix(in oklab, currentColor 22%, transparent) transparent;
 }
-.studio-app *::-webkit-scrollbar {
+:is(.studio-app, [data-slot="dialog-content"], [data-slot="sheet-content"], [data-radix-popper-content-wrapper]) *::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
-.studio-app *::-webkit-scrollbar-track {
+:is(.studio-app, [data-slot="dialog-content"], [data-slot="sheet-content"], [data-radix-popper-content-wrapper]) *::-webkit-scrollbar-track {
   background: transparent;
 }
-.studio-app *::-webkit-scrollbar-thumb {
+:is(.studio-app, [data-slot="dialog-content"], [data-slot="sheet-content"], [data-radix-popper-content-wrapper]) *::-webkit-scrollbar-thumb {
   border-radius: 9999px;
   background: color-mix(in oklab, currentColor 22%, transparent);
   border: 2px solid transparent;
   background-clip: content-box;
 }
-.studio-app *::-webkit-scrollbar-corner {
+:is(.studio-app, [data-slot="dialog-content"], [data-slot="sheet-content"], [data-radix-popper-content-wrapper]) *::-webkit-scrollbar-corner {
   background: transparent;
 }
 

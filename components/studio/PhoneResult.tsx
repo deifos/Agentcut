@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
 import {
   PHONE_CHUNK,
   PHONE_MAX_BYTES,
@@ -341,7 +342,7 @@ export function PhoneResult() {
                 : `Loading video: ${progress}%`}
             </p>
             {!confirmDelete ? (
-              <progress
+              <Progress
                 aria-label="Video loading progress"
                 className="w-full"
                 value={progress}

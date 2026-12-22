@@ -74,6 +74,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { Input } from "@/components/ui/input";
 import {
   ReferenceChip,
   readDraggedReference,
@@ -1036,7 +1037,7 @@ export function ChatPanel({
           />
         ) : null}
         <div className="chat-composer shrink-0 border-t border-border/60 p-2">
-          <input ref={attachmentInput} type="file" multiple className="hidden" aria-label="Attach files" accept="image/*,video/*,audio/*,.ttf,.otf,.woff,.woff2" onChange={(event) => {
+          <Input ref={attachmentInput} type="file" multiple className="hidden" aria-label="Attach files" accept="image/*,video/*,audio/*,.ttf,.otf,.woff,.woff2" onChange={(event) => {
             if (event.target.files) void attachFiles(Array.from(event.target.files));
             event.target.value = "";
           }} />
@@ -1099,17 +1100,17 @@ export function ChatPanel({
             {selectedStyle ? (
               <InputGroupAddon align="block-start" className="gap-1 pb-0">
                 <span className="inline-flex w-64 max-w-full items-start gap-2 rounded-xl border border-border/80 bg-background/40 p-2">
-                  <button type="button" onClick={onOpenStyles} aria-label={`Change style: ${selectedStyle.name}`} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  <Button variant="plain" type="button" onClick={onOpenStyles} aria-label={`Change style: ${selectedStyle.name}`} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
                     <span className="pointer-events-none flex size-16 shrink-0 justify-center overflow-hidden rounded-lg bg-muted" aria-hidden="true"><span className="block h-16 w-9"><StylePoster styleId={selectedStyle.id} /></span></span>
                     <span className="flex min-w-0 flex-col gap-1"><span className="truncate text-[11px] font-medium text-foreground">{selectedStyle.name}</span><span className="text-[10px] text-muted-foreground">Style · change</span></span>
-                  </button>
-                  <button type="button" onClick={onClearStyle} aria-label="Remove selected style" className="flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"><X className="size-3.5" /></button>
+                  </Button>
+                  <Button variant="ghost" size="icon-sm" type="button" onClick={onClearStyle} aria-label="Remove selected style" className="flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"><X className="size-3.5" /></Button>
                 </span>
               </InputGroupAddon>
             ) : null}
             {selectedMusic ? <InputGroupAddon align="block-start" className="gap-1 pb-0"><Badge variant="secondary" className="gap-1">
-              <button type="button" onClick={onOpenMusic} aria-label={`Change music: ${selectedMusic.name}`}>Music: {selectedMusic.name}</button>
-              <button type="button" onClick={onClearMusic} aria-label="Remove selected music" className="rounded p-1"><X className="size-3" /></button>
+              <Button variant="plain" type="button" onClick={onOpenMusic} aria-label={`Change music: ${selectedMusic.name}`}>Music: {selectedMusic.name}</Button>
+              <Button variant="ghost" size="icon-xs" type="button" onClick={onClearMusic} aria-label="Remove selected music" className="rounded p-1"><X className="size-3" /></Button>
             </Badge></InputGroupAddon> : null}
             {references.length || uploading ? (
               <InputGroupAddon

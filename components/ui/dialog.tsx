@@ -6,6 +6,7 @@ import { Dialog as DialogPrimitive } from "radix-ui";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { ScrollArea } from "@/components/ui/scroll-area";
 
 function Dialog({
   ...props
@@ -81,6 +82,26 @@ function DialogContent({
   );
 }
 
+/** The inside of a tall dialog. Give the DialogContent `gap-0 p-0`, and the height limit here. */
+function DialogScrollArea({
+  className,
+  viewportClassName,
+  children,
+}: {
+  className?: string;
+  viewportClassName: string;
+  children: React.ReactNode;
+}) {
+  return (
+    // Radix lays the content out as a table, which would let wide content stretch the dialog.
+    <ScrollArea className="rounded-[inherit]" viewportClassName={cn("overscroll-contain [&>div]:!block", viewportClassName)}>
+      <div data-slot="dialog-scroll-area" className={cn("grid grid-cols-[minmax(0,1fr)] gap-4 p-6", className)}>
+        {children}
+      </div>
+    </ScrollArea>
+  );
+}
+
 function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
@@ -153,6 +174,7 @@ export {
   DialogHeader,
   DialogOverlay,
   DialogPortal,
+  DialogScrollArea,
   DialogTitle,
   DialogTrigger,
 };

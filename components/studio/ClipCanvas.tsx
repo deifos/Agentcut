@@ -162,7 +162,7 @@ function CanvasCard({ data }: NodeProps<Card>) {
           </span>
         ) : (
           <>
-            <button
+            <Button variant="plain"
               type="button"
               aria-label={`Preview ${data.title}`}
               onClick={(event) => {
@@ -172,7 +172,7 @@ function CanvasCard({ data }: NodeProps<Card>) {
               className="nodrag absolute bottom-2 left-2 grid size-6 place-items-center rounded-full bg-black/75 text-white"
             >
               <Play className="size-3 fill-current" />
-            </button>
+            </Button>
             <span className="absolute bottom-2 right-2 rounded bg-black/75 px-1 text-[11px] text-white">
               {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
             </span>
@@ -312,7 +312,7 @@ export default function ClipCanvas(props: Props) {
   if (error)
     return (
       <div className="p-4 text-sm">
-        {error} <button onClick={() => setRetry((n) => n + 1)}>Retry</button>
+        {error} <Button variant="outline" size="xs" onClick={() => setRetry((n) => n + 1)}>Retry</Button>
       </div>
     );
   if (!result)

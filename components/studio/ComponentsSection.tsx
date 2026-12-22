@@ -153,7 +153,7 @@ function ComponentItem({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverAnchor asChild>
         <TooltipHint content={`${meta.name} · ${meta.category}`}>
-          <button
+          <Button variant="plain"
             ref={tileRef}
             type="button"
             onClick={() => setOpen((value) => !value)}
@@ -182,7 +182,7 @@ function ComponentItem({
             <span className="truncate text-[11px] font-medium leading-tight">
               {meta.name}
             </span>
-          </button>
+          </Button>
         </TooltipHint>
       </PopoverAnchor>
       <PopoverContent

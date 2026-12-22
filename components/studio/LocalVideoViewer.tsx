@@ -5,6 +5,7 @@ import { FolderOpen, Play, X } from "lucide-react";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 const VIDEO = /\.(mp4|m4v|mov|webm|mkv|avi)$/i;
 
@@ -51,8 +52,8 @@ export function LocalVideoViewer() {
       <p className="text-sm font-semibold">Watch local videos</p>
       <p className="mt-1 text-xs text-muted-foreground">Choose a video or folder from your computer. No helper is needed. Files stay on your computer.</p>
     </div>
-    <input ref={videoInput} type="file" accept="video/*,.mkv,.avi,.mov,.m4v" className="hidden" aria-label="Choose local video" onChange={(event) => choose(event.currentTarget)} />
-    <input ref={folderInput} type="file" {...{ webkitdirectory: "" }} multiple className="hidden" aria-label="Choose local video folder" onChange={(event) => choose(event.currentTarget)} />
+    <Input ref={videoInput} type="file" accept="video/*,.mkv,.avi,.mov,.m4v" className="hidden" aria-label="Choose local video" onChange={(event) => choose(event.currentTarget)} />
+    <Input ref={folderInput} type="file" {...{ webkitdirectory: "" }} multiple className="hidden" aria-label="Choose local video folder" onChange={(event) => choose(event.currentTarget)} />
     <div className="flex flex-wrap gap-2">
       <Button type="button" size="sm" variant="outline" onClick={() => videoInput.current?.click()}><Play className="size-3.5" />Choose video</Button>
       <Button type="button" size="sm" variant="outline" onClick={() => folderInput.current?.click()}><FolderOpen className="size-3.5" />Choose folder</Button>

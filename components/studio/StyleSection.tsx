@@ -109,7 +109,7 @@ export function StyleSection({
 
   return (
     <div className="space-y-2.5">
-      <button
+      <Button variant="plain"
         type="button"
         disabled={readOnly}
         onClick={onBrowse}
@@ -130,7 +130,7 @@ export function StyleSection({
             {current ? "Browse styles to switch" : "Browse styles: see them live on a talking head"}
           </span>
         </span>
-      </button>
+      </Button>
       {current ? (
         <div className="space-y-2">
           <p className="text-[11px] leading-snug text-muted-foreground">{current.description}</p>
@@ -165,14 +165,14 @@ export function StyleSection({
               Make {pending.changed} {pending.changed === 1 ? "clip" : "clips"} with their own colors follow {current.name}
             </Button>
           ) : null}
-          <button
+          <Button variant="link" size="xs"
             type="button"
             disabled={readOnly}
             onClick={() => choose(null)}
-            className="text-[10px] text-muted-foreground underline-offset-2 hover:underline"
+            className="h-auto p-0 font-normal text-[10px] text-muted-foreground underline-offset-2 hover:underline"
           >
             Remove the style
-          </button>
+          </Button>
         </div>
       ) : null}
     </div>

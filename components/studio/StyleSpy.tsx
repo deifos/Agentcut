@@ -16,6 +16,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { ViralDiscovery, type ViralSearchState } from "@/components/studio/style-spy/ViralDiscovery";
 import { ViralPreview } from "@/components/studio/style-spy/ViralPreview";
 import { MakeMyVersionPanel } from "@/components/studio/style-spy/MakeMyVersionPanel";
@@ -99,7 +102,7 @@ function stageLabel(job: ReferenceJob) {
 export function StyleSpyTab({ onClick }: { onClick(): void }) {
   return (
     <TooltipHint content="Style Spy">
-      <button
+      <Button variant="plain"
         type="button"
         onClick={onClick}
         aria-label="Open Style Spy"
@@ -109,7 +112,7 @@ export function StyleSpyTab({ onClick }: { onClick(): void }) {
         <span className="text-[10px] font-black tracking-wider uppercase [writing-mode:vertical-rl]">
           Style Spy
         </span>
-      </button>
+      </Button>
     </TooltipHint>
   );
 }
@@ -731,7 +734,7 @@ export function StyleSpy({
         className={
           isViralTab
             ? "flex h-[min(90vh,840px)] max-h-[90vh] w-[min(1040px,96vw)] max-w-[min(1040px,96vw)] flex-col gap-3 overflow-hidden p-4 transition-none sm:max-w-[min(1040px,96vw)] sm:p-6"
-            : "max-h-[90vh] gap-3 overflow-y-auto transition-none sm:max-w-md"
+            : "flex max-h-[90vh] flex-col gap-3 overflow-hidden transition-none sm:max-w-md"
         }
       >
         <DialogHeader className="shrink-0">
@@ -753,7 +756,7 @@ export function StyleSpy({
         <Tabs
           value={activeTab}
           onValueChange={(value) => setActiveTab(value as StyleSpyModeTab)}
-          className={isViralTab ? "flex min-h-0 flex-1 flex-col gap-3 overflow-hidden" : "gap-3"}
+          className={isViralTab ? "flex min-h-0 flex-1 flex-col gap-3 overflow-hidden" : "min-h-0 gap-3"}
         >
           <TabsList className="w-full shrink-0 sm:w-fit">
             <TabsTrigger value="paste">
@@ -767,275 +770,276 @@ export function StyleSpy({
           </TabsList>
 
           {activeTab === "paste" ? (
-            <div className="flex flex-col gap-3">
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (newLink) void importUrl(url);
-                }}
-              >
-                <Input
-                  aria-label="Reference video URL"
-                  placeholder="Paste an Instagram, TikTok, YouTube, or X link"
-                  value={url}
-                  disabled={disabled}
-                  onChange={(e) => {
-                    setUrl(e.target.value);
-                    setHasRights(false);
-                  }}
-                  onPaste={(e) => {
-                    const pasted = e.clipboardData.getData("text");
-                    if (!locked && referenceUrl(pasted)) void importUrl(pasted);
-                  }}
-                />
-              </form>
-              <label
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  if (!locked) setDragging(true);
-                }}
-                onDragLeave={() => setDragging(false)}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setDragging(false);
-                  const file = e.dataTransfer.files[0];
-                  if (file && !locked) void upload(file);
-                }}
-                className={`flex cursor-pointer items-center justify-center rounded-lg border border-dashed px-3 py-3 text-xs text-muted-foreground hover:bg-muted/50 ${dragging ? "border-brand bg-brand/10 text-foreground" : ""} ${locked ? "pointer-events-none opacity-60" : ""}`}
-              >
-                or drop a video here,&nbsp;
-                <span className="underline underline-offset-2">browse</span>
-                <input
-                  type="file"
-                  className="sr-only"
-                  accept="video/mp4,video/webm,video/quicktime,.m4v"
-                  disabled={locked}
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    e.target.value = "";
-                    if (file) void upload(file);
-                  }}
-                />
-              </label>
-              {working && job && (
-                <div role="status" className="flex flex-col gap-1.5">
-                  <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
-                    <span>{stageLabel(job)}</span>
-                    <button
-                      type="button"
-                      className="hover:text-foreground"
-                      onClick={() =>
-                        void getBridge()
-                          ?.request("studio.reference.cancel", { id: job.id })
-                          .catch(() => undefined)
-                      }
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                  <div className="h-1 overflow-hidden rounded-full bg-muted">
-                    <div
-                      className={
-                        job.stage === "downloading"
-                          ? "h-full bg-brand transition-[width]"
-                          : "h-full w-1/3 animate-pulse bg-brand/60"
-                      }
-                      style={
-                        job.stage === "downloading"
-                          ? { width: `${Math.round((job.progress ?? 0) * 100)}%` }
-                          : undefined
-                      }
-                    />
-                  </div>
-                </div>
-              )}
-              {job?.stage === "failed" && job.error?.code !== "cancelled" && (
-                <div
-                  role="alert"
-                  className="flex flex-col gap-2 rounded-lg border border-destructive/40 p-3 text-sm"
-                >
-                  <p className="text-destructive">{job.error?.message}</p>
-                  {canRetryWithLogin ? (
-                    <>
-                      <p className="text-xs text-muted-foreground">
-                        Sign in to the site in your browser and check you can watch
-                        the video there, then retry. Agentcut uses that login once,
-                        for this video only, and never saves it. Your computer may
-                        ask to let it read the browser&apos;s saved logins: click Allow.
-                      </p>
-                      <div className="flex gap-2">
-                        <ChoiceSelect
-                          aria-label="Browser to use"
-                          className="rounded-md border bg-background px-2 text-sm"
-                          value={chosenBrowser}
-                          onValueChange={(value) => setBrowser(value)}
-                        >
-                          {browserChoices.map((b) => (
-                            <option key={b} value={b}>
-                              {BROWSERS[b] ?? b}
-                            </option>
-                          ))}
-                        </ChoiceSelect>
-                        <Button
-                          size="sm"
-                          disabled={locked}
-                          onClick={() => void retry(true)}
-                        >
-                          Retry with my browser login
-                        </Button>
-                      </div>
-                    </>
-                  ) : job.url &&
-                    (job.error?.code === "network" ||
-                      job.error?.code === "failed" ||
-                      job.error?.code === "setup") ? (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="self-start"
-                      disabled={locked}
-                      onClick={() => void retry(false)}
-                    >
-                      Try again
-                    </Button>
-                  ) : null}
-                  <p className="text-xs text-muted-foreground">
-                    Or drop the video file above.
-                  </p>
-                </div>
-              )}
-              {preview && (
-                <video
-                  key={preview.path}
-                  src={studioFileUrl(slug, preview.path)}
-                  controls
-                  playsInline
-                  preload="metadata"
-                  aria-label="Style reference preview"
-                  className="max-h-56 w-full rounded-lg bg-black"
-                  onError={() =>
-                    setError(
-                      "This video could not play in the browser. Try uploading an MP4 with H.264 video.",
-                    )
-                  }
-                />
-              )}
-              {references.length > 1 && (
-                <ChoiceSelect
-                  aria-label="Saved references"
-                  className="w-full rounded-md border bg-background p-1.5 text-xs"
-                  value={preview?.path ?? ""}
-                  onValueChange={(value) => {
-                    setSelected(value);
-                    setHasRights(false);
-                    setNotice("");
+            <ScrollArea type="auto" className="-mx-6 -mb-6 flex min-h-0 flex-col" viewportClassName="min-h-0 overscroll-contain [&>div]:!block">
+              <div className="flex flex-col gap-3 px-6 pt-1 pb-6">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (newLink) void importUrl(url);
                   }}
                 >
-                  {references.map((a, i) => (
-                    <option key={a.path} value={a.path}>
-                      Reference {i + 1} · {new Date(a.updatedAt).toLocaleString()}
-                    </option>
-                  ))}
-                </ChoiceSelect>
-              )}
-              <div
-                role="group"
-                aria-label="What to make"
-                className="grid grid-cols-2 gap-1 rounded-lg border p-1 text-xs"
-              >
-                {(
-                  [
-                    ["style", "Copy the style"],
-                    ["clone", "Clone the video"],
-                  ] as const
-                ).map(([value, label]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    aria-pressed={mode === value}
-                    disabled={locked}
-                    className={`rounded-md px-2 py-1.5 ${mode === value ? "bg-muted font-medium text-foreground" : "text-muted-foreground hover:text-foreground"}`}
-                    onClick={() => setMode(value)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-              {clone && (
-                <div className="flex flex-col gap-1.5 text-xs text-muted-foreground">
-                  <p>
-                    Your agent rebuilds this video as an editable project: text,
-                    captions and graphics are redrawn, and footage and people stay
-                    as clips of the original. It takes longer than copying the
-                    style{blank ? "" : ", and it replaces the current edit (a backup is kept)"}.
-                  </p>
-                  <label className="flex items-start gap-2 text-foreground">
-                    <input
-                      type="checkbox"
-                      className="mt-0.5"
-                      checked={hasRights}
-                      disabled={locked}
-                      onChange={(e) => setHasRights(e.target.checked)}
-                    />
-                    <span>I have the right to use this video.</span>
-                  </label>
-                </div>
-              )}
-              {blank && !clone && (
-                <div className="flex flex-col gap-1.5">
-                  <SpeechTextarea
-                    disabled={locked}
-                    onDictatingChange={setDictatingTopic}
-                    aria-label="What's your video about?"
-                    placeholder="What's your video about? e.g. a 30-second launch video for my app, for indie founders"
-                    rows={2}
-                    className="min-h-0 resize-none text-sm"
-                    value={topic}
-                    onValueChange={setTopic}
+                  <Input
+                    aria-label="Reference video URL"
+                    placeholder="Paste an Instagram, TikTok, YouTube, or X link"
+                    value={url}
+                    disabled={disabled}
+                    onChange={(e) => {
+                      setUrl(e.target.value);
+                      setHasRights(false);
+                    }}
+                    onPaste={(e) => {
+                      const pasted = e.clipboardData.getData("text");
+                      if (!locked && referenceUrl(pasted)) void importUrl(pasted);
+                    }}
                   />
-                  <p className="text-xs text-muted-foreground">
-                    Your project is empty, so your agent builds a new video in this
-                    style and marks where your own footage goes.
-                  </p>
+                </form>
+                <Label
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    if (!locked) setDragging(true);
+                  }}
+                  onDragLeave={() => setDragging(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setDragging(false);
+                    const file = e.dataTransfer.files[0];
+                    if (file && !locked) void upload(file);
+                  }}
+                  className={`leading-normal select-auto gap-0 font-normal flex cursor-pointer items-center justify-center rounded-lg border border-dashed px-3 py-3 text-xs text-muted-foreground hover:bg-muted/50 ${dragging ? "border-brand bg-brand/10 text-foreground" : ""} ${locked ? "pointer-events-none opacity-60" : ""}`}
+                >
+                  or drop a video here,&nbsp;
+                  <span className="underline underline-offset-2">browse</span>
+                  <Input
+                    type="file"
+                    className="sr-only size-px min-w-0 border-0 p-0 shadow-none"
+                    accept="video/mp4,video/webm,video/quicktime,.m4v"
+                    disabled={locked}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = "";
+                      if (file) void upload(file);
+                    }}
+                  />
+                </Label>
+                {working && job && (
+                  <div role="status" className="flex flex-col gap-1.5">
+                    <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
+                      <span>{stageLabel(job)}</span>
+                      <Button variant="link" size="xs"
+                        type="button"
+                        className="h-auto p-0 font-normal text-muted-foreground no-underline hover:text-foreground"
+                        onClick={() =>
+                          void getBridge()
+                            ?.request("studio.reference.cancel", { id: job.id })
+                            .catch(() => undefined)
+                        }
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                    <div className="h-1 overflow-hidden rounded-full bg-muted">
+                      <div
+                        className={
+                          job.stage === "downloading"
+                            ? "h-full bg-brand transition-[width]"
+                            : "h-full w-1/3 animate-pulse bg-brand/60"
+                        }
+                        style={
+                          job.stage === "downloading"
+                            ? { width: `${Math.round((job.progress ?? 0) * 100)}%` }
+                            : undefined
+                        }
+                      />
+                    </div>
+                  </div>
+                )}
+                {job?.stage === "failed" && job.error?.code !== "cancelled" && (
+                  <div
+                    role="alert"
+                    className="flex flex-col gap-2 rounded-lg border border-destructive/40 p-3 text-sm"
+                  >
+                    <p className="text-destructive">{job.error?.message}</p>
+                    {canRetryWithLogin ? (
+                      <>
+                        <p className="text-xs text-muted-foreground">
+                          Sign in to the site in your browser and check you can watch
+                          the video there, then retry. Agentcut uses that login once,
+                          for this video only, and never saves it. Your computer may
+                          ask to let it read the browser&apos;s saved logins: click Allow.
+                        </p>
+                        <div className="flex gap-2">
+                          <ChoiceSelect
+                            aria-label="Browser to use"
+                            className="rounded-md border bg-background px-2 text-sm"
+                            value={chosenBrowser}
+                            onValueChange={(value) => setBrowser(value)}
+                          >
+                            {browserChoices.map((b) => (
+                              <option key={b} value={b}>
+                                {BROWSERS[b] ?? b}
+                              </option>
+                            ))}
+                          </ChoiceSelect>
+                          <Button
+                            size="sm"
+                            disabled={locked}
+                            onClick={() => void retry(true)}
+                          >
+                            Retry with my browser login
+                          </Button>
+                        </div>
+                      </>
+                    ) : job.url &&
+                      (job.error?.code === "network" ||
+                        job.error?.code === "failed" ||
+                        job.error?.code === "setup") ? (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="self-start"
+                        disabled={locked}
+                        onClick={() => void retry(false)}
+                      >
+                        Try again
+                      </Button>
+                    ) : null}
+                    <p className="text-xs text-muted-foreground">
+                      Or drop the video file above.
+                    </p>
+                  </div>
+                )}
+                {preview && (
+                  <video
+                    key={preview.path}
+                    src={studioFileUrl(slug, preview.path)}
+                    controls
+                    playsInline
+                    preload="metadata"
+                    aria-label="Style reference preview"
+                    className="max-h-56 w-full rounded-lg bg-black"
+                    onError={() =>
+                      setError(
+                        "This video could not play in the browser. Try uploading an MP4 with H.264 video.",
+                      )
+                    }
+                  />
+                )}
+                {references.length > 1 && (
+                  <ChoiceSelect
+                    aria-label="Saved references"
+                    className="w-full rounded-md border bg-background p-1.5 text-xs"
+                    value={preview?.path ?? ""}
+                    onValueChange={(value) => {
+                      setSelected(value);
+                      setHasRights(false);
+                      setNotice("");
+                    }}
+                  >
+                    {references.map((a, i) => (
+                      <option key={a.path} value={a.path}>
+                        Reference {i + 1} · {new Date(a.updatedAt).toLocaleString()}
+                      </option>
+                    ))}
+                  </ChoiceSelect>
+                )}
+                <div
+                  role="group"
+                  aria-label="What to make"
+                  className="grid grid-cols-2 gap-1 rounded-lg border p-1 text-xs"
+                >
+                  {(
+                    [
+                      ["style", "Copy the style"],
+                      ["clone", "Clone the video"],
+                    ] as const
+                  ).map(([value, label]) => (
+                    <Button variant="ghost" size="xs"
+                      key={value}
+                      type="button"
+                      aria-pressed={mode === value}
+                      disabled={locked}
+                      className={`h-auto font-normal rounded-md px-2 py-1.5 ${mode === value ? "bg-muted font-medium text-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                      onClick={() => setMode(value)}
+                    >
+                      {label}
+                    </Button>
+                  ))}
                 </div>
-              )}
-              <SpeechTextarea
-                disabled={locked}
-                onDictatingChange={setDictatingNotes}
-                speechPriority="overlay"
-                aria-label="Anything to change"
-                placeholder="Anything to keep or change? (optional)"
-                rows={2}
-                className="min-h-0 resize-none text-sm"
-                value={notes}
-                onValueChange={setNotes}
-              />
-              {error && (
-                <p role="alert" className="text-sm text-destructive">
-                  {error}
-                </p>
-              )}
-              {notice && (
-                <p role="status" className="text-xs text-muted-foreground">
-                  {notice}
-                </p>
-              )}
-              <Button
-                disabled={
-                  disabled ||
-                  busy ||
-                  running ||
-                  needsTopic ||
-                  (clone && !hasRights) ||
-                  dictatingTopic ||
-                  dictatingNotes ||
-                  (!newLink && !working && !preview)
-                }
-                onClick={copyStyle}
-              >
-                {clone ? "Clone this video" : "Copy this style"}
-              </Button>
-            </div>
+                {clone && (
+                  <div className="flex flex-col gap-1.5 text-xs text-muted-foreground">
+                    <p>
+                      Your agent rebuilds this video as an editable project: text,
+                      captions and graphics are redrawn, and footage and people stay
+                      as clips of the original. It takes longer than copying the
+                      style{blank ? "" : ", and it replaces the current edit (a backup is kept)"}.
+                    </p>
+                    <Label className="leading-normal select-auto font-normal flex items-start gap-2 text-foreground">
+                      <Checkbox
+                        className="mt-0.5"
+                        checked={hasRights}
+                        disabled={locked}
+                        onCheckedChange={(checked) => setHasRights(checked === true)}
+                      />
+                      <span>I have the right to use this video.</span>
+                    </Label>
+                  </div>
+                )}
+                {blank && !clone && (
+                  <div className="flex flex-col gap-1.5">
+                    <SpeechTextarea
+                      disabled={locked}
+                      onDictatingChange={setDictatingTopic}
+                      aria-label="What's your video about?"
+                      placeholder="What's your video about? e.g. a 30-second launch video for my app, for indie founders"
+                      rows={2}
+                      className="min-h-0 resize-none text-sm"
+                      value={topic}
+                      onValueChange={setTopic}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Your project is empty, so your agent builds a new video in this
+                      style and marks where your own footage goes.
+                    </p>
+                  </div>
+                )}
+                <SpeechTextarea
+                  disabled={locked}
+                  onDictatingChange={setDictatingNotes}
+                  speechPriority="overlay"
+                  aria-label="Anything to change"
+                  placeholder="Anything to keep or change? (optional)"
+                  rows={2}
+                  className="min-h-0 resize-none text-sm"
+                  value={notes}
+                  onValueChange={setNotes}
+                />
+                {error && (
+                  <p role="alert" className="text-sm text-destructive">
+                    {error}
+                  </p>
+                )}
+                {notice && (
+                  <p role="status" className="text-xs text-muted-foreground">
+                    {notice}
+                  </p>
+                )}
+                <Button
+                  disabled={
+                    disabled ||
+                    busy ||
+                    running ||
+                    needsTopic ||
+                    (clone && !hasRights) ||
+                    dictatingTopic ||
+                    dictatingNotes ||
+                    (!newLink && !working && !preview)
+                  }
+                  onClick={copyStyle}
+                >
+                  {clone ? "Clone this video" : "Copy this style"}
+                </Button>
+              </div>
+            </ScrollArea>
           ) : adaptVideo ? (
             <MakeMyVersionPanel
               video={adaptVideo}

@@ -107,6 +107,10 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { VoicesDialog } from "@/components/studio/VoicesDialog";
 import { TranscriptionDialog } from "@/components/studio/TranscriptionDialog";
 import { StudioInspector, RendersPanel } from "@/components/studio/StudioInspector";
@@ -153,17 +157,9 @@ import {
   pickModel,
   studioAgents,
 } from "@/lib/studio/agents";
+import { ownsKey } from "@/lib/studio/keyboard";
 
 const TIMELINE_HEIGHT_KEY = "agentcut.timelineHeight";
-
-function isTypingTarget(target: EventTarget | null) {
-  const element = target as HTMLElement | null;
-  if (!element) return false;
-  return (
-    element.isContentEditable ||
-    ["INPUT", "TEXTAREA", "SELECT"].includes(element.tagName)
-  );
-}
 
 function readNumber(key: string, fallback: number) {
   try {
@@ -484,7 +480,7 @@ export function StudioApp() {
       // The confirmation has the keyboard while it is open.
       if (isConfirmOpen()) return;
       if (
-        isTypingTarget(event.target) ||
+        ownsKey(event) ||
         exportOpen ||
         saveStyleOpen ||
         newProjectOpen ||
@@ -834,7 +830,7 @@ export function StudioApp() {
                 const Icon = size.height > size.width ? Smartphone : Monitor;
                 return (
                   <TooltipHint content={`${name} ${size.width}×${size.height}`} key={name}>
-                    <button
+                    <Button variant="ghost" size="xs"
                       type="button"
                       aria-pressed={variant === name}
                       onClick={() => {
@@ -849,7 +845,7 @@ export function StudioApp() {
                       )}
                     >
                       <Icon className="size-3.5" /> {name}
-                    </button>
+                    </Button>
                   </TooltipHint>
                 );
               })}
@@ -884,25 +880,27 @@ export function StudioApp() {
                   <SheetTitle className="text-lg leading-none">Studio tools</SheetTitle>
                   <SheetDescription>Creation, sharing, and workspace settings.</SheetDescription>
                 </SheetHeader>
-                <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
-                  <ToolMenuItem icon={Video} label="Record video" description="Record a clip with your camera." disabled={readOnly || !doc?.project} onClick={() => { setToolsOpen(false); setRecordOpen(true); }} />
-                  <ToolMenuItem icon={Mic} label="Voice-over & music" description="Set up voices and music generation." disabled={status !== "connected"} onClick={() => { setToolsOpen(false); setVoicesOpen(true); }} />
-                  <ToolMenuItem icon={Captions} label="Transcription" description="Set up speech-to-text for your videos." disabled={status !== "connected"} onClick={() => { setToolsOpen(false); setTranscriptionOpen(true); }} />
-                  <PhoneDialog getBridge={studio.getBridge} supported={Boolean(info?.features?.includes("phone-transfer"))} />
-                  {SHARE_AVAILABLE ? <ToolMenuItem icon={Share2} label="Share project" description="Send an editable project with a private link." disabled={!doc?.project || status !== "connected"} onClick={() => { setToolsOpen(false); setShareOpen(true); }} /> : null}
-                  <div className="flex items-center gap-3 rounded-xl px-3 py-3">
-                    <ToolMenuLabel icon={History} label="Edit history" description="Undo or redo your latest changes." />
-                    <div className="flex shrink-0 gap-1">
-                      <HeaderButton label="Undo (Ctrl+Z)" onClick={studio.undo} disabled={!studio.canUndo}><Undo2 className="size-4" /></HeaderButton>
-                      <HeaderButton label="Redo (Ctrl+Shift+Z)" onClick={studio.redo} disabled={!studio.canRedo}><Redo2 className="size-4" /></HeaderButton>
+                <ScrollArea className="flex min-h-0 flex-col flex-1" viewportClassName="min-h-0 overscroll-contain [&>div]:!block">
+                  <div className="flex flex-col gap-1">
+                    <ToolMenuItem icon={Video} label="Record video" description="Record a clip with your camera." disabled={readOnly || !doc?.project} onClick={() => { setToolsOpen(false); setRecordOpen(true); }} />
+                    <ToolMenuItem icon={Mic} label="Voice-over & music" description="Set up voices and music generation." disabled={status !== "connected"} onClick={() => { setToolsOpen(false); setVoicesOpen(true); }} />
+                    <ToolMenuItem icon={Captions} label="Transcription" description="Set up speech-to-text for your videos." disabled={status !== "connected"} onClick={() => { setToolsOpen(false); setTranscriptionOpen(true); }} />
+                    <PhoneDialog getBridge={studio.getBridge} supported={Boolean(info?.features?.includes("phone-transfer"))} />
+                    {SHARE_AVAILABLE ? <ToolMenuItem icon={Share2} label="Share project" description="Send an editable project with a private link." disabled={!doc?.project || status !== "connected"} onClick={() => { setToolsOpen(false); setShareOpen(true); }} /> : null}
+                    <div className="flex items-center gap-3 rounded-xl px-3 py-3">
+                      <ToolMenuLabel icon={History} label="Edit history" description="Undo or redo your latest changes." />
+                      <div className="flex shrink-0 gap-1">
+                        <HeaderButton label="Undo (Ctrl+Z)" onClick={studio.undo} disabled={!studio.canUndo}><Undo2 className="size-4" /></HeaderButton>
+                        <HeaderButton label="Redo (Ctrl+Shift+Z)" onClick={studio.redo} disabled={!studio.canRedo}><Redo2 className="size-4" /></HeaderButton>
+                      </div>
+                    </div>
+                    <Separator className="my-3" />
+                    <div className="flex items-center gap-3 px-3 py-2">
+                      <ToolMenuLabel icon={Palette} label="Theme" description="Make the studio light or dark." />
+                      <ThemeToggle />
                     </div>
                   </div>
-                  <Separator className="my-3" />
-                  <div className="flex items-center gap-3 px-3 py-2">
-                    <ToolMenuLabel icon={Palette} label="Theme" description="Make the studio light or dark." />
-                    <ThemeToggle />
-                  </div>
-                </div>
+                </ScrollArea>
               </SheetContent>
             </Sheet>
             <Sheet open={rendersOpen} onOpenChange={setRendersOpen}>
@@ -914,9 +912,9 @@ export function StudioApp() {
                   <SheetTitle className="text-lg leading-none">Renders</SheetTitle>
                   <SheetDescription>Finished videos for {activeCutName || "this project"}. Preview, download, or open a file.</SheetDescription>
                 </SheetHeader>
-                <div className="min-h-0 flex-1 overflow-y-auto">
+                <ScrollArea className="flex min-h-0 flex-col flex-1" viewportClassName="min-h-0 overscroll-contain [&>div]:!block">
                   {doc ? <RendersPanel key={doc.slug} doc={doc} assets={studio.assets} getBridge={studio.getBridge} onExport={() => { setRendersOpen(false); setExportOpen(true); }} /> : null}
-                </div>
+                </ScrollArea>
               </SheetContent>
             </Sheet>
             <ConnectionBadge
@@ -1558,13 +1556,14 @@ function ConnectionBadge({
           ? `Connected to the studio helper on this computer${helperVersion ? ` (${helperVersion})` : ""}`
           : "Click to reconnect"
       }>
-      <button
+      <Button variant="outline" size="sm"
         type="button"
         onClick={connected ? undefined : onReconnect}
         className={cn(
+          "shadow-none",
           "flex h-9 items-center gap-2 rounded-md border px-3 text-xs font-semibold",
           connected
-            ? "border-emerald-500/40"
+            ? "border-emerald-500/40 hover:bg-background"
             : "border-amber-500/50 hover:bg-muted",
         )}
       >
@@ -1588,7 +1587,7 @@ function ConnectionBadge({
               ? "In use by another tab"
               : "Reconnecting…"}
         </span>
-      </button>
+      </Button>
     </TooltipHint>
   );
 }
@@ -1726,22 +1725,21 @@ function NewProjectDialog({
             }
           }}
         >
-          <input
+          <Input
             autoFocus
             value={name}
             onChange={(event) => setName(event.target.value)}
             placeholder="Launch video"
-            className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm outline-none focus:border-foreground/50"
+            aria-label="Video name"
           />
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
+          <Label className="leading-normal select-auto font-normal flex items-center gap-2 text-sm">
+            <Checkbox
               checked={vertical}
-              onChange={(event) => setVertical(event.target.checked)}
+              onCheckedChange={(checked) => setVertical(checked === true)}
             />{" "}
             Mobile (9:16) is the main version
-          </label>
-          <button
+          </Label>
+          <Button
             type="submit"
             disabled={!name.trim() || busy}
             className="flex h-9 w-full items-center justify-center gap-2 rounded-md bg-primary text-sm font-bold text-primary-foreground disabled:opacity-50"
@@ -1752,7 +1750,7 @@ function NewProjectDialog({
               <FilePlus2 className="size-4" />
             )}{" "}
             Create
-          </button>
+          </Button>
         </form>
       </DialogContent>
     </Dialog>

@@ -150,7 +150,7 @@ function RenderRow({
   const card = layout === "card";
 
   const thumb = (
-    <button
+    <Button variant="plain"
       type="button"
       onClick={onTogglePlay}
       className={cn(
@@ -179,7 +179,7 @@ function RenderRow({
           />
         </span>
       </span>
-    </button>
+    </Button>
   );
   const player = (
     <div className="relative bg-black">
@@ -189,14 +189,14 @@ function RenderRow({
         autoPlay
         className={cn("block w-full", card ? "aspect-video" : "max-h-72")}
       />
-      <button
+      <Button variant="secondary" size="icon-xs"
         type="button"
         onClick={onTogglePlay}
         className="absolute right-1.5 top-1.5 flex size-6 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80"
         aria-label="Close player"
       >
         <X className="size-3.5" />
-      </button>
+      </Button>
     </div>
   );
   const info = (

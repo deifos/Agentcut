@@ -6,6 +6,9 @@ import { Check, Loader2, Music2, Pause, Play, Volume2, WandSparkles, X } from "l
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { LabeledSlider } from "@/components/ui/labeled-slider";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { MUSIC_TRACKS, getMusicTrackUrl, formatDuration, type MusicTrack } from "@/lib/music-tracks";
 
 export interface MusicChoice { id: string; name: string }
@@ -122,13 +125,13 @@ export function MusicPicker({ onClose, onSelect, selected, open = true }: {
         <Button variant="ghost" size="icon-sm" aria-label="Close music library" onClick={onClose}><X /></Button>
       </header>
       <Button variant={selected?.id === "auto" ? "secondary" : "outline"} onClick={() => onSelect({ id: "auto", name: "Choose for me" })}>{selected?.id === "auto" ? <Check /> : <WandSparkles />} Choose for me</Button>
-      <label className="flex flex-col gap-2 text-xs font-medium">Search songs or categories
-        <input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setVisibleCount(SONG_PAGE_SIZE); if (listRef.current) listRef.current.scrollTop = 0; }} className="h-10 rounded-lg border border-input bg-background px-3 text-sm" placeholder="Search by name, chill, cinematic…" />
-      </label>
+      <Label className="leading-normal select-auto items-stretch flex flex-col gap-2 text-xs font-medium">Search songs or categories
+        <Input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setVisibleCount(SONG_PAGE_SIZE); if (listRef.current) listRef.current.scrollTop = 0; }} className="h-10 rounded-lg border border-input bg-background px-3 text-sm font-normal" placeholder="Search by name, chill, cinematic…" />
+      </Label>
       <audio ref={audioRef} preload="none" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} onLoadStart={() => setLoading(true)} onCanPlay={() => setLoading(false)} onPlaying={() => setLoading(false)} onWaiting={() => setLoading(true)} onError={() => { setError(true); setLoading(false); setPlaying(false); }} />
       {activeTrack ? <MusicSeek key={activeTrack.id} audioRef={audioRef} track={activeTrack} playing={playing} loading={loading} onToggle={() => void toggle(activeTrack)} /> : null}
       {error ? <p role="alert" className="text-xs text-destructive">The song could not play. Try again or check your connection.</p> : null}
-      <div ref={listRef} className="music-library-tracks min-h-0 flex-1 overflow-y-auto" aria-label="Song library">
+      <ScrollArea viewportRef={listRef} type="auto" className="music-library-tracks flex min-h-0 flex-1 flex-col" viewportClassName="min-h-0 overscroll-contain [&>div]:!block" viewportProps={{ "aria-label": "Song library" }}>
         {tracks.length ? tracks.slice(0, visibleCount).map((track) => {
           const active = preview === track.id;
           const isPlaying = active && playing;
@@ -143,7 +146,7 @@ export function MusicPicker({ onClose, onSelect, selected, open = true }: {
           </div>;
         }) : <p className="py-6 text-center text-sm text-muted-foreground">No songs found. Try another search.</p>}
         {hasMore ? <div ref={moreRef} className="py-3 text-center"><Button variant="ghost" size="sm" onClick={() => setVisibleCount((count) => count + SONG_PAGE_SIZE)}>Show more songs ({tracks.length - visibleCount} left)</Button></div> : null}
-      </div>
+      </ScrollArea>
       <p className="text-xs text-muted-foreground">Keep editing while you browse. Your choice stays in the composer.</p>
     </aside>
   );

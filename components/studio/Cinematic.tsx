@@ -11,7 +11,10 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  DialogScrollArea,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { safeFileName } from "@/components/studio/ChatReferences";
 import { studioFileUrl } from "@/lib/studio/bundle";
 import { uploadToProject } from "@/lib/studio/export";
@@ -126,7 +129,7 @@ function roll(previous?: Direction): Direction {
 export function CinematicTab({ onClick }: { onClick(): void }) {
   return (
     <TooltipHint content="Cinematic Mode">
-      <button
+      <Button variant="plain"
         type="button"
         onClick={onClick}
         aria-label="Open Cinematic Mode"
@@ -136,7 +139,7 @@ export function CinematicTab({ onClick }: { onClick(): void }) {
         <span className="text-[10px] font-black tracking-wider uppercase [writing-mode:vertical-rl]">
           Cinematic
         </span>
-      </button>
+      </Button>
     </TooltipHint>
   );
 }
@@ -283,168 +286,172 @@ export function Cinematic({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] gap-3 overflow-y-auto sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Cinematic Mode</DialogTitle>
-          <DialogDescription>
-            Turn screenshots and recordings into a product film: 3D camera
-            moves, lens blur, UI lifting off the screen, devices and light.
-            Every take is directed differently.
-          </DialogDescription>
-        </DialogHeader>
+      <DialogContent className="gap-0 p-0 sm:max-w-lg">
+        <DialogScrollArea viewportClassName="max-h-[90vh]" className="gap-3">
+          <DialogHeader>
+            <DialogTitle>Cinematic Mode</DialogTitle>
+            <DialogDescription>
+              Turn screenshots and recordings into a product film: 3D camera
+              moves, lens blur, UI lifting off the screen, devices and light.
+              Every take is directed differently.
+            </DialogDescription>
+          </DialogHeader>
 
-        <label
-          onDragOver={(e) => {
-            e.preventDefault();
-            if (!locked) setDragging(true);
-          }}
-          onDragLeave={() => setDragging(false)}
-          onDrop={(e) => {
-            e.preventDefault();
-            setDragging(false);
-            if (!locked) void upload(e.dataTransfer.files);
-          }}
-          className={cn(
-            "flex cursor-pointer items-center justify-center rounded-lg border border-dashed px-3 py-3 text-xs text-muted-foreground hover:bg-muted/50 has-[:focus-visible]:border-ring has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/50",
-            dragging && "border-brand bg-brand/10 text-foreground",
-            locked && "pointer-events-none opacity-60",
-          )}
-        >
-          Drop screenshots or recordings here,&nbsp;
-          <span className="underline underline-offset-2">browse</span>
-          <input
-            type="file"
-            multiple
-            className="sr-only"
-            accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime,.m4v"
-            disabled={locked}
-            onChange={(e) => {
-              const files = e.target.files;
-              if (files) void upload([...files]);
-              e.target.value = "";
+          <Label
+            onDragOver={(e) => {
+              e.preventDefault();
+              if (!locked) setDragging(true);
             }}
-          />
-        </label>
+            onDragLeave={() => setDragging(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragging(false);
+              if (!locked) void upload(e.dataTransfer.files);
+            }}
+            className={cn(
+              "leading-normal select-auto gap-0 font-normal",
+              "flex cursor-pointer items-center justify-center rounded-lg border border-dashed px-3 py-3 text-xs text-muted-foreground hover:bg-muted/50 has-[:focus-visible]:border-ring has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/50",
+              dragging && "border-brand bg-brand/10 text-foreground",
+              locked && "pointer-events-none opacity-60",
+            )}
+          >
+            Drop screenshots or recordings here,&nbsp;
+            <span className="underline underline-offset-2">browse</span>
+            <Input
+              type="file"
+              multiple
+              className="sr-only size-px min-w-0 border-0 p-0 shadow-none"
+              accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime,.m4v"
+              disabled={locked}
+              onChange={(e) => {
+                const files = e.target.files;
+                if (files) void upload([...files]);
+                e.target.value = "";
+              }}
+            />
+          </Label>
 
-        {media.length > 0 ? (
-          <div className="grid grid-cols-4 gap-2">
-            {media.map((a) => {
-              const on = selected.includes(a.path);
-              const src = studioFileUrl(slug, a.path);
-              return (
-                <TooltipHint content={a.path} key={a.path}>
-                  <button
+          {media.length > 0 ? (
+            <div className="grid grid-cols-4 gap-2">
+              {media.map((a) => {
+                const on = selected.includes(a.path);
+                const src = studioFileUrl(slug, a.path);
+                return (
+                  <TooltipHint content={a.path} key={a.path}>
+                    <Button variant="plain"
+                      type="button"
+                      aria-label={fileName(a.path)}
+                      aria-pressed={on}
+                      onClick={() => toggle(a.path)}
+                      className={cn(
+                        "relative aspect-video overflow-hidden rounded-md border bg-muted",
+                        on ? "border-brand ring-2 ring-brand/40" : "opacity-60",
+                      )}
+                    >
+                      {a.kind === "image" ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={src} alt="" className="size-full object-cover object-top" />
+                      ) : (
+                        <video src={src} muted preload="metadata" className="size-full object-cover" />
+                      )}
+                      {on ? (
+                        <span className="absolute top-1 right-1 rounded-full bg-brand p-0.5 text-white">
+                          <Check className="size-3" />
+                        </span>
+                      ) : null}
+                    </Button>
+                  </TooltipHint>
+                );
+              })}
+            </div>
+          ) : null}
+
+          <div className="flex flex-col gap-2 rounded-lg border p-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold">This take&rsquo;s direction</span>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-7 gap-1.5 text-xs"
+                onClick={() => setDirection((d) => roll(d))}
+              >
+                <Dices className="size-3.5" /> Roll again
+              </Button>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {(Object.keys(LABELS) as (keyof Direction)[]).map((k) => (
+                <TooltipHint content={`Roll a new ${LABELS[k].toLowerCase()}`} key={k}>
+                  <Button variant="secondary" size="xs"
                     type="button"
-                    aria-label={fileName(a.path)}
-                    aria-pressed={on}
-                    onClick={() => toggle(a.path)}
-                    className={cn(
-                      "relative aspect-video overflow-hidden rounded-md border bg-muted",
-                      on ? "border-brand ring-2 ring-brand/40" : "opacity-60",
-                    )}
+                    onClick={() =>
+                      setDirection((d) => ({ ...d, [k]: pick(DIRECTION[k], d[k]) }))
+                    }
+                    className="h-auto font-normal rounded-full bg-muted px-2.5 py-1 text-[11px] hover:bg-muted/70"
                   >
-                    {a.kind === "image" ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={src} alt="" className="size-full object-cover object-top" />
-                    ) : (
-                      <video src={src} muted preload="metadata" className="size-full object-cover" />
-                    )}
-                    {on ? (
-                      <span className="absolute top-1 right-1 rounded-full bg-brand p-0.5 text-white">
-                        <Check className="size-3" />
-                      </span>
-                    ) : null}
-                  </button>
+                    <span className="text-muted-foreground">{LABELS[k]}:</span>{" "}
+                    {direction[k]}
+                  </Button>
                 </TooltipHint>
-              );
-            })}
+              ))}
+            </div>
           </div>
-        ) : null}
 
-        <div className="flex flex-col gap-2 rounded-lg border p-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold">This take&rsquo;s direction</span>
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-7 gap-1.5 text-xs"
-              onClick={() => setDirection((d) => roll(d))}
-            >
-              <Dices className="size-3.5" /> Roll again
-            </Button>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {(Object.keys(LABELS) as (keyof Direction)[]).map((k) => (
-              <TooltipHint content={`Roll a new ${LABELS[k].toLowerCase()}`} key={k}>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setDirection((d) => ({ ...d, [k]: pick(DIRECTION[k], d[k]) }))
-                  }
-                  className="rounded-full bg-muted px-2.5 py-1 text-[11px] hover:bg-muted/70"
-                >
-                  <span className="text-muted-foreground">{LABELS[k]}:</span>{" "}
-                  {direction[k]}
-                </button>
-              </TooltipHint>
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            Length
+            {LENGTHS.map((l) => (
+              <Button variant="outline" size="xs"
+                key={l}
+                type="button"
+                aria-pressed={length === l}
+                onClick={() => setLength(l)}
+                className={cn(
+                  "h-auto font-normal shadow-none",
+                  "rounded-md border px-2 py-1",
+                  length === l && "border-brand bg-brand/10 text-foreground hover:bg-brand/10",
+                )}
+              >
+                {l}s
+              </Button>
             ))}
           </div>
-        </div>
 
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          Length
-          {LENGTHS.map((l) => (
-            <button
-              key={l}
-              type="button"
-              aria-pressed={length === l}
-              onClick={() => setLength(l)}
-              className={cn(
-                "rounded-md border px-2 py-1",
-                length === l && "border-brand bg-brand/10 text-foreground",
-              )}
-            >
-              {l}s
-            </button>
-          ))}
-        </div>
+          <SpeechTextarea
+            disabled={locked}
+            onDictatingChange={setDictating}
+            speechPriority="overlay"
+            aria-label="What's it about?"
+            placeholder="What's it about? (optional) e.g. Jolt, ordering for coffee shops: show the live orders, the sign-up chart, the domain offer"
+            rows={2}
+            className="min-h-0 resize-none text-sm"
+            value={about}
+            onValueChange={setAbout}
+          />
 
-        <SpeechTextarea
-          disabled={locked}
-          onDictatingChange={setDictating}
-          speechPriority="overlay"
-          aria-label="What's it about?"
-          placeholder="What's it about? (optional) e.g. Jolt, ordering for coffee shops: show the live orders, the sign-up chart, the domain offer"
-          rows={2}
-          className="min-h-0 resize-none text-sm"
-          value={about}
-          onValueChange={setAbout}
-        />
-
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        )}
-        {notice && (
-          <p role="status" className="text-xs text-muted-foreground">
-            {notice}
-          </p>
-        )}
-        <Button
-          disabled={locked || Boolean(blocked) || dictating}
-          onClick={() => void send()}
-          aria-describedby={blocked && !busy ? blockedId : undefined}
-          className="gap-2"
-        >
-          {hasTake ? <Dices className="size-4" /> : <Clapperboard className="size-4" />}
-          {hasTake ? "Another take" : "Make it cinematic"}
-        </Button>
-        {blocked && !busy ? (
-          <p id={blockedId} className="-mt-1 text-center text-xs text-muted-foreground">
-            {blocked}
-          </p>
-        ) : null}
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
+          {notice && (
+            <p role="status" className="text-xs text-muted-foreground">
+              {notice}
+            </p>
+          )}
+          <Button
+            disabled={locked || Boolean(blocked) || dictating}
+            onClick={() => void send()}
+            aria-describedby={blocked && !busy ? blockedId : undefined}
+            className="gap-2"
+          >
+            {hasTake ? <Dices className="size-4" /> : <Clapperboard className="size-4" />}
+            {hasTake ? "Another take" : "Make it cinematic"}
+          </Button>
+          {blocked && !busy ? (
+            <p id={blockedId} className="-mt-1 text-center text-xs text-muted-foreground">
+              {blocked}
+            </p>
+          ) : null}
+        </DialogScrollArea>
       </DialogContent>
     </Dialog>
   );

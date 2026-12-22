@@ -26,6 +26,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Label } from "@/components/ui/label";
 import {
   formatCompactCount,
   formatDurationSeconds,
@@ -108,83 +109,85 @@ export function ViralDiscovery({
 
   if (!connected) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center overflow-y-auto px-4 py-8 text-center">
-        <div className="flex max-w-md flex-col items-center gap-3 rounded-xl border bg-muted/20 p-6">
-          <div className="flex size-10 items-center justify-center rounded-full bg-brand/15 text-brand">
-            <MonidMark className="size-6" />
-          </div>
-          <div className="space-y-1.5">
-            <h3 className="text-base font-semibold">
-              {reconnectRequired ? "Reconnect Monid" : "Discover viral TikTok videos"}
-            </h3>
-            <p className="text-xs leading-relaxed text-muted-foreground">
-              {reconnectRequired
-                ? "Your Monid session expired or was revoked. Reconnect your Monid account to keep searching TikTok videos."
-                : "Connect Monid to search public TikTok videos, preview them right here, and adapt their hook, narrative structure, and editing style for your own video."}
-            </p>
-          </div>
-
-          {auth?.lastError && (
-            <p role="alert" className="w-full rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive">
-              {auth.lastError}
-            </p>
-          )}
-
-          {connecting ? (
-            <div className="flex w-full flex-col items-center gap-2 pt-1">
-              <div role="status" className="flex items-center gap-2 text-xs text-muted-foreground">
-                <Loader2 className="size-4 animate-spin text-brand" />
-                <span>Waiting for you to finish signing in to Monid in your browser…</span>
-              </div>
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                {authorizeUrl ? (
-                  <Button type="button" size="sm" asChild>
-                    <a href={authorizeUrl} target="_blank" rel="noopener noreferrer">
-                      Open Monid sign-in
-                      <ExternalLink className="size-3.5" />
-                    </a>
-                  </Button>
-                ) : (
-                  <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={onConnect}>
-                    Open sign-in again
-                  </Button>
-                )}
-                <Button type="button" variant="outline" size="sm" onClick={onCancelConnect}>
-                  Cancel
-                </Button>
-              </div>
+      <ScrollArea className="flex min-h-0 flex-col flex-1 justify-center" viewportClassName="min-h-0 overscroll-contain [&>div]:!block">
+        <div className="flex flex-col items-center px-4 py-8 text-center">
+          <div className="flex max-w-md flex-col items-center gap-3 rounded-xl border bg-muted/20 p-6">
+            <div className="flex size-10 items-center justify-center rounded-full bg-brand/15 text-brand">
+              <MonidMark className="size-6" />
             </div>
-          ) : (
-            <Button
-              type="button"
-              disabled={disabled}
-              onClick={onConnect}
-              className="mt-1 w-full sm:w-auto"
-            >
-              <MonidMark />
-              {reconnectRequired ? "Reconnect Monid" : "Connect Monid"}
-            </Button>
-          )}
+            <div className="space-y-1.5">
+              <h3 className="text-base font-semibold">
+                {reconnectRequired ? "Reconnect Monid" : "Discover viral TikTok videos"}
+              </h3>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                {reconnectRequired
+                  ? "Your Monid session expired or was revoked. Reconnect your Monid account to keep searching TikTok videos."
+                  : "Connect Monid to search public TikTok videos, preview them right here, and adapt their hook, narrative structure, and editing style for your own video."}
+              </p>
+            </div>
 
-          <div className="space-y-1 pt-2 text-[11px] text-muted-foreground">
-            <p>
-              A Monid account is required. Free discovery endpoints are used exclusively and have hourly and daily usage limits.
-            </p>
-            <p>
-              New to Monid?{" "}
-              <a
-                href={auth?.signupUrl || "https://app.monid.ai/?aid=6SFIUG4I"}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-0.5 font-medium text-foreground underline underline-offset-2 hover:text-brand"
+            {auth?.lastError && (
+              <p role="alert" className="w-full rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive">
+                {auth.lastError}
+              </p>
+            )}
+
+            {connecting ? (
+              <div className="flex w-full flex-col items-center gap-2 pt-1">
+                <div role="status" className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <Loader2 className="size-4 animate-spin text-brand" />
+                  <span>Waiting for you to finish signing in to Monid in your browser…</span>
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  {authorizeUrl ? (
+                    <Button type="button" size="sm" asChild>
+                      <a href={authorizeUrl} target="_blank" rel="noopener noreferrer">
+                        Open Monid sign-in
+                        <ExternalLink className="size-3.5" />
+                      </a>
+                    </Button>
+                  ) : (
+                    <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={onConnect}>
+                      Open sign-in again
+                    </Button>
+                  )}
+                  <Button type="button" variant="outline" size="sm" onClick={onCancelConnect}>
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <Button
+                type="button"
+                disabled={disabled}
+                onClick={onConnect}
+                className="mt-1 w-full sm:w-auto"
               >
-                Create a Monid account
-                <ExternalLink className="size-3" />
-              </a>
-            </p>
+                <MonidMark />
+                {reconnectRequired ? "Reconnect Monid" : "Connect Monid"}
+              </Button>
+            )}
+
+            <div className="space-y-1 pt-2 text-[11px] text-muted-foreground">
+              <p>
+                A Monid account is required. Free discovery endpoints are used exclusively and have hourly and daily usage limits.
+              </p>
+              <p>
+                New to Monid?{" "}
+                <a
+                  href={auth?.signupUrl || "https://app.monid.ai/?aid=6SFIUG4I"}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-0.5 font-medium text-foreground underline underline-offset-2 hover:text-brand"
+                >
+                  Create a Monid account
+                  <ExternalLink className="size-3" />
+                </a>
+              </p>
+            </div>
           </div>
         </div>
-      </div>
+      </ScrollArea>
     );
   }
 
@@ -276,9 +279,9 @@ export function ViralDiscovery({
               </Button>
             </CollapsibleTrigger>
             <CollapsibleContent className="space-y-2 pt-2">
-              <label className="flex items-center gap-2 text-xs"><Switch checked={Boolean(searchState.manualFilters)} disabled={searchState.searching} onCheckedChange={(manualFilters) => onSearchStateChange({ manualFilters })} />Override the agent filters</label>
+              <Label className="leading-normal select-auto font-normal flex items-center gap-2 text-xs"><Switch checked={Boolean(searchState.manualFilters)} disabled={searchState.searching} onCheckedChange={(manualFilters) => onSearchStateChange({ manualFilters })} />Override the agent filters</Label>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <label className="flex flex-col gap-1 text-[11px] text-muted-foreground">
+            <Label className="leading-normal select-auto font-normal items-stretch flex flex-col gap-1 text-[11px] text-muted-foreground">
               <span>Sort by</span>
               <ChoiceSelect
                 aria-label="Sort by"
@@ -293,9 +296,9 @@ export function ViralDiscovery({
                   </option>
                 ))}
               </ChoiceSelect>
-            </label>
+            </Label>
 
-            <label className="flex flex-col gap-1 text-[11px] text-muted-foreground">
+            <Label className="leading-normal select-auto font-normal items-stretch flex flex-col gap-1 text-[11px] text-muted-foreground">
               <span>Time window</span>
               <ChoiceSelect
                 aria-label="Time window"
@@ -314,9 +317,9 @@ export function ViralDiscovery({
                   ),
                 )}
               </ChoiceSelect>
-            </label>
+            </Label>
 
-            <label className="flex flex-col gap-1 text-[11px] text-muted-foreground">
+            <Label className="leading-normal select-auto font-normal items-stretch flex flex-col gap-1 text-[11px] text-muted-foreground">
               <span>Min views (optional)</span>
               <Input
                 aria-label="Minimum views"
@@ -329,9 +332,9 @@ export function ViralDiscovery({
                 }}
                 className="h-8 text-xs"
               />
-            </label>
+            </Label>
 
-            <label className="flex flex-col gap-1 text-[11px] text-muted-foreground">
+            <Label className="leading-normal select-auto font-normal items-stretch flex flex-col gap-1 text-[11px] text-muted-foreground">
               <span>Max current followers</span>
               <Input
                 aria-label="Maximum creator followers"
@@ -344,7 +347,7 @@ export function ViralDiscovery({
                 }}
                 className="h-8 text-xs"
               />
-            </label>
+            </Label>
           </div>
             </CollapsibleContent>
           </Collapsible>
@@ -484,7 +487,7 @@ function ViralVideoCard({
 
   return (
     <article className="flex flex-col overflow-hidden rounded-lg border bg-card transition-colors hover:border-brand/50">
-      <button
+      <Button variant="plain"
         type="button"
         onClick={onPreview}
         aria-label={`Preview video by ${video.authorHandle ? `@${video.authorHandle}` : "creator"}`}
@@ -518,7 +521,7 @@ function ViralVideoCard({
             {duration}
           </span>
         ) : null}
-      </button>
+      </Button>
 
       <div className="flex flex-1 flex-col gap-1.5 p-2.5">
         <div className="flex items-center justify-between gap-1.5 text-xs">

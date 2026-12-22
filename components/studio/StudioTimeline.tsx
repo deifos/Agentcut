@@ -977,13 +977,13 @@ export function StudioTimeline(props: StudioTimelineProps) {
           >
             <ZoomIn className="size-3.5" />
           </TimelineButton>
-          <button
+          <Button variant="ghost" size="xs"
             type="button"
             onClick={() => setZoom(1)}
-            className="rounded px-1.5 text-[11px] font-semibold text-muted-foreground hover:bg-muted"
+            className="h-auto rounded px-1.5 text-[11px] font-semibold text-muted-foreground hover:bg-muted"
           >
             Fit
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -1340,15 +1340,15 @@ function TrackToggle({
 }) {
   return (
     <TooltipHint content={label}>
-      <button
+      <Button variant="ghost" size="icon-xs"
         type="button"
         aria-label={label}
         onClick={onClick}
         disabled={disabled}
-        className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
+        className="size-auto rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
       >
         {children}
-      </button>
+      </Button>
     </TooltipHint>
   );
 }

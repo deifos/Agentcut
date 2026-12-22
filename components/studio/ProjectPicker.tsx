@@ -291,7 +291,7 @@ export function ProjectPicker({
                 }}
               >
                 <div className={cn("flex items-center gap-1 rounded-md pr-1", group.date === currentDate && "bg-brand/10 text-foreground")}>
-                  <button
+                  <Button variant="plain"
                     type="button"
                     className="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-xs font-semibold hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
                     aria-expanded={isExpanded}
@@ -314,7 +314,7 @@ export function ProjectPicker({
                     <span className="text-muted-foreground tabular-nums">
                       {group.projects.length}
                     </span>
-                  </button>
+                  </Button>
                   <Button
                     variant="ghost"
                     size="icon-sm"
@@ -357,7 +357,7 @@ export function ProjectPicker({
                         setOverDate(null);
                       }}
                     >
-                      <button
+                      <Button variant="plain"
                         type="button"
                         className="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-md py-2 pl-3 pr-1 text-left text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
                         aria-current={
@@ -386,7 +386,7 @@ export function ProjectPicker({
                             s
                           </span>
                         ) : null}
-                      </button>
+                      </Button>
                       <Button
                         variant="ghost"
                         size="icon-sm"

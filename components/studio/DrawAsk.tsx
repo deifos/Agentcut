@@ -17,6 +17,7 @@ import {
   strokePath,
   type DrawStroke,
 } from "@/lib/studio/drawing";
+import { ownsKey } from "@/lib/studio/keyboard";
 
 /** Pen width on screen, in CSS pixels. */
 const PEN_PX = 6;
@@ -24,15 +25,6 @@ const PEN_PX = 6;
 const CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
   `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><circle cx="8" cy="8" r="4" fill="${DRAW_COLOR}" stroke="white" stroke-width="1.5"/></svg>`,
 )}") 8 8, crosshair`;
-
-function isTypingTarget(target: EventTarget | null) {
-  const element = target as HTMLElement | null;
-  return Boolean(
-    element &&
-      (element.isContentEditable ||
-        ["INPUT", "TEXTAREA", "SELECT"].includes(element.tagName)),
-  );
-}
 
 export function DrawAsk({
   rect,
@@ -70,7 +62,7 @@ export function DrawAsk({
   });
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      const typing = isTypingTarget(event.target);
+      const typing = ownsKey(event);
       const mod = event.metaKey || event.ctrlKey;
       if (event.key === "Escape") {
         event.preventDefault();

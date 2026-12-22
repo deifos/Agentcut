@@ -13,6 +13,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- The agent and model picker scrolls with the studio's own slim scrollbar, and long thinking levels are no longer cut off.
+- Scrolling panels, dialogs and menus all use the same slim scrollbar, also in dark mode, and every button, field and
+  checkbox in the studio shares one look and one focus ring.
+- Moving a slider with the arrow keys no longer leaves the old value showing after an undo.
+- Space on a focused checkbox or switch, and the arrow keys on a focused slider, no longer also move the player.
+
 ## [0.2.36] - 2026-12-21
 
 ### Added

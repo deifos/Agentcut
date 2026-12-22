@@ -28,6 +28,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Input } from "@/components/ui/input";
 import { VideoStyles } from "@/components/studio/styles/VideoStyles";
 import { SavedEditingStyles } from "@/components/studio/styles/SavedEditingStyles";
 import { CommunityStyles, type CommunityInstall } from "@/components/studio/styles/CommunityStyles";
@@ -321,18 +322,18 @@ export function StylesGallery({
                     ? "Your clip (no captions)"
                     : "Your clip"}
                 <TooltipHint content="Back to the sample clip">
-                  <button
+                  <Button variant="ghost" size="icon-xs"
                     type="button"
                     onClick={() => setClip(null)}
-                    className="rounded p-0.5 hover:bg-muted"
+                    className="size-auto rounded p-0.5 hover:bg-muted"
                     aria-label="Back to the sample clip"
                   >
                     <X className="size-3" />
-                  </button>
+                  </Button>
                 </TooltipHint>
               </span>
             ) : null}
-            <input
+            <Input
               ref={fileRef}
               type="file"
               accept="video/*"
@@ -351,14 +352,14 @@ export function StylesGallery({
                 Try with my clip
               </Button>
             ) : null}
-            <button
+            <Button variant="ghost" size="icon-sm"
               type="button"
               onClick={() => onOpenChange(false)}
               className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
               aria-label="Close"
             >
               <X className="size-4" />
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -417,11 +418,11 @@ export function StylesGallery({
             <p className="px-5 pt-4 text-sm text-muted-foreground">Choose a look. Review the request in chat, then press Send.</p>
             <div className="grid grid-cols-2 gap-4 p-5 sm:grid-cols-3 lg:grid-cols-4">
               {styles.map((item) => (
-                <button key={item.id} type="button" onClick={() => { onSelect(item); onOpenChange(false); }} className="group flex flex-col gap-2 rounded-xl border border-border p-2 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring">
+                <Button variant="plain" key={item.id} type="button" onClick={() => { onSelect(item); onOpenChange(false); }} className="group flex flex-col gap-2 rounded-xl border border-border p-2 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring">
                   <div className="aspect-[9/16] overflow-hidden rounded-lg"><DemoStill inputProps={demo(item.id)} /></div>
                   <span className="text-sm font-semibold">{item.name}</span>
                   <span className="text-xs leading-relaxed text-muted-foreground">{item.description}</span>
-                </button>
+                </Button>
               ))}
             </div>
           </ScrollArea>
@@ -433,7 +434,7 @@ export function StylesGallery({
                 const active = s.id === style.id;
                 const current = s.id === currentStyle;
                 return (
-                  <button
+                  <Button variant="plain"
                     key={s.id}
                     type="button"
                     onClick={() => {
@@ -473,7 +474,7 @@ export function StylesGallery({
                         </span>
                       ) : null}
                     </div>
-                  </button>
+                  </Button>
                 );
               })}
             </div>
@@ -492,14 +493,14 @@ export function StylesGallery({
                       inputProps={demo(style.id)}
                       playerRef={bigPlayer}
                     />
-                    <button
+                    <Button variant="secondary" size="icon-sm"
                       type="button"
                       onClick={() => {
                         if (muted) bigPlayer.current?.unmute();
                         else bigPlayer.current?.mute();
                         setMuted(!muted);
                       }}
-                      className="absolute right-2 bottom-2 rounded-full bg-black/60 p-1.5 text-white hover:bg-black/80"
+                      className="size-auto absolute right-2 bottom-2 rounded-full bg-black/60 p-1.5 text-white hover:bg-black/80"
                       aria-label={muted ? "Sound on" : "Sound off"}
                     >
                       {muted ? (
@@ -507,7 +508,7 @@ export function StylesGallery({
                       ) : (
                         <Volume2 className="size-3.5" />
                       )}
-                    </button>
+                    </Button>
                   </div>
                 </div>
                 <div className="flex w-[290px] shrink-0 flex-col border-l border-border/60">

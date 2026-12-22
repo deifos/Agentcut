@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Globe, Share2, Trash2 } from "lucide-react";
+import { ChevronRight, Globe, Share2, Trash2 } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -12,6 +12,7 @@ import {
   AlertDialogCancel,
 } from "@/components/ui/alert-dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { studioFileUrl } from "@/lib/studio/file-url";
 import {
   applyEditingStyleRequest,
@@ -161,14 +162,18 @@ export function SavedEditingStyles({
                       <p className="break-words text-sm text-muted-foreground">
                         {style.description}
                       </p>
-                      <details>
-                        <summary className="cursor-pointer text-sm">
-                          View editing rules
-                        </summary>
-                        <pre className="mt-2 whitespace-pre-wrap break-words rounded-md bg-muted p-3 font-sans text-sm">
-                          {style.prompt}
-                        </pre>
-                      </details>
+                      <Collapsible>
+                        <CollapsibleTrigger asChild>
+                          <Button type="button" variant="ghost" size="sm" className="group -ml-2.5">
+                            <ChevronRight className="transition-transform group-data-[state=open]:rotate-90" /> View editing rules
+                          </Button>
+                        </CollapsibleTrigger>
+                        <CollapsibleContent>
+                          <pre className="mt-2 whitespace-pre-wrap break-words rounded-md bg-muted p-3 font-sans text-sm">
+                            {style.prompt}
+                          </pre>
+                        </CollapsibleContent>
+                      </Collapsible>
                       <div className="flex flex-wrap items-center gap-2">
                         <Button
                           type="button"

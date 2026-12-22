@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { LabeledSlider } from "@/components/ui/labeled-slider";
+import { Button } from "@/components/ui/button";
 import { PreviewWorkingStatus } from "@/components/studio/PreviewWorkingStatus";
 import { cn } from "@/lib/utils";
 import { buildInputProps, variantSize } from "@/lib/studio/composition-props";
@@ -243,7 +244,7 @@ function Transport({
               ? "Pause (Space)"
               : "Play (Space)"
         }>
-        <button
+        <Button size="icon"
           type="button"
           aria-label={playing ? "Pause (Space)" : "Play (Space)"}
           disabled={disabled}
@@ -255,7 +256,7 @@ function Transport({
           ) : (
             <Play className="size-4 translate-x-px" />
           )}
-        </button>
+        </Button>
       </TooltipHint>
       {!simple ? <IconButton label="Next frame (→)" onClick={() => seek(frame + 1)} disabled={disabled}>
         <StepForward className="size-4" />
@@ -772,7 +773,7 @@ function IconButton({
 }) {
   return (
     <TooltipHint content={label}>
-      <button
+      <Button variant="ghost" size="icon-sm"
         type="button"
         aria-label={label}
         onClick={onClick}
@@ -783,7 +784,7 @@ function IconButton({
         )}
       >
         {children}
-      </button>
+      </Button>
     </TooltipHint>
   );
 }

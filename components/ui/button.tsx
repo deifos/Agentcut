@@ -38,8 +38,13 @@ const buttonVariants = cva(
   },
 );
 
+/** For cards, tiles and rows that are buttons but bring their own layout: only focus and disabled styles. */
+const PLAIN_BUTTON =
+  "outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50";
+
 type ButtonProps = React.ComponentProps<"button"> &
-  VariantProps<typeof buttonVariants> & {
+  Omit<VariantProps<typeof buttonVariants>, "variant"> & {
+    variant?: VariantProps<typeof buttonVariants>["variant"] | "plain";
     asChild?: boolean;
   };
 
@@ -56,8 +61,8 @@ function Button({
     <Comp
       data-slot="button"
       data-variant={variant}
-      data-size={size}
-      className={cn(buttonVariants({ variant, size, className }))}
+      data-size={variant === "plain" ? undefined : size}
+      className={variant === "plain" ? cn(PLAIN_BUTTON, className) : cn(buttonVariants({ variant, size, className }))}
       {...props}
     />
   );

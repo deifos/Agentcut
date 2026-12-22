@@ -11,6 +11,7 @@ import {
   DialogContent,
   DialogDescription,
   DialogTitle,
+  DialogScrollArea,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -224,158 +225,160 @@ export function ShareStyleDialog({
 
   return (
     <Dialog open={open} onOpenChange={(value) => { if (!making && !bundling) onOpenChange(value); }}>
-      <DialogContent className="max-h-[92vh] max-w-[min(760px,96vw)] overflow-y-auto sm:max-w-[min(760px,96vw)]">
-        <DialogTitle>Share “{style.name}” publicly</DialogTitle>
-        <DialogDescription>
-          Submit this style to the community library. It&apos;s reviewed before it&apos;s listed, then anyone can add it to
-          their Agentcut.
-        </DialogDescription>
+      <DialogContent className="gap-0 p-0 max-w-[min(760px,96vw)] sm:max-w-[min(760px,96vw)]">
+        <DialogScrollArea viewportClassName="max-h-[92vh]">
+          <DialogTitle>Share “{style.name}” publicly</DialogTitle>
+          <DialogDescription>
+            Submit this style to the community library. It&apos;s reviewed before it&apos;s listed, then anyone can add it to
+            their Agentcut.
+          </DialogDescription>
 
-        <section className="flex flex-col gap-3">
-          <h3 className="text-sm font-semibold">1. Make a demo clip</h3>
-          <p className="-mt-1 text-xs text-muted-foreground">
-            People see this before adding your style. Pick a few seconds of a finished video that show it off.
-          </p>
-          <div className="grid gap-4 sm:grid-cols-[160px_1fr]">
-            <div className={`aspect-[9/16] overflow-hidden rounded-lg ${media.demo ? "bg-black" : "bg-muted"}`}>
-              {media.demo ? (
-                <video key={fileUrl(media.demo)} src={fileUrl(media.demo)} poster={media.poster ? fileUrl(media.poster) : undefined} muted loop autoPlay playsInline controls className="size-full object-contain" />
-              ) : (
-                <div className="flex size-full flex-col items-center justify-center gap-2 p-3 text-center text-xs text-muted-foreground">
-                  <Film className="size-5" /> No demo yet
-                </div>
-              )}
-            </div>
-            <div className="flex flex-col gap-3">
-              {!canMakeDemo ? null : rendersError ? (
-                <p role="alert" className="text-sm text-destructive">{rendersError}</p>
-              ) : groups === null ? (
-                <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <Loader2 className="size-4 animate-spin" /> Finding your renders…
-                </p>
-              ) : groups.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  There are no rendered videos in this workspace yet. Export a video edited in this style, then come
-                  back to make the demo.
-                </p>
-              ) : (
-                <>
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="share-render">A video edited in this style (from any project)</Label>
-                    <ChoiceSelect
-                      id="share-render"
-                      value={render}
-                      onValueChange={(value) => setRender(value)}
-                      className="h-9 rounded-md border border-input bg-transparent px-2 text-sm"
-                    >
-                      {groups.map((group) => (
-                        <optgroup key={group.slug} label={group.name}>
-                          {group.renders.map((entry) => (
-                            <option key={entry.path} value={`${group.slug}/${entry.path}`}>
-                              {entry.path.replace(/^renders\//, "")}
-                            </option>
-                          ))}
-                        </optgroup>
-                      ))}
-                    </ChoiceSelect>
-                  </div>
-                  <div className="flex gap-3">
-                    <div className="flex flex-1 flex-col gap-1.5">
-                      <Label htmlFor="share-start">Start (seconds)</Label>
-                      <Input id="share-start" inputMode="decimal" value={start} onChange={(event) => setStart(event.target.value)} />
-                    </div>
-                    <div className="flex flex-1 flex-col gap-1.5">
-                      <Label htmlFor="share-length">Length (2–{DEMO_MAX_SECONDS} s)</Label>
-                      <Input id="share-length" inputMode="decimal" value={length} onChange={(event) => setLength(event.target.value)} />
-                    </div>
-                  </div>
-                  <Button type="button" variant="outline" className="self-start" disabled={making || !render} onClick={() => void makeDemo()}>
-                    {making ? <Loader2 className="animate-spin" data-icon="inline-start" /> : <Film data-icon="inline-start" />}
-                    {making ? "Making the demo…" : hasDemo ? "Remake demo" : "Make demo"}
-                  </Button>
-                </>
-              )}
-              <p className="text-xs text-muted-foreground">
-                The demo is a small copy of part of your render, saved with the style. The render isn&apos;t changed.
-                The hook usually shows the style best.
-              </p>
-              {!canMakeDemo && helperHint ? <p role="status" className="text-xs text-muted-foreground">{helperHint}</p> : null}
-              {demoError ? <p role="alert" className="text-sm text-destructive">{demoError}</p> : null}
-            </div>
-          </div>
-        </section>
-
-        <section className="flex flex-col gap-3">
-          <h3 className="text-sm font-semibold">2. Details</h3>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="share-author">Your name</Label>
-              <Input id="share-author" value={author} maxLength={60} onChange={(event) => setAuthor(event.target.value)} />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="share-github">GitHub username (optional)</Label>
-              <Input id="share-github" value={github} maxLength={40} onChange={(event) => setGithub(event.target.value)} />
-            </div>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="share-description">Description</Label>
-            <Textarea id="share-description" value={description} maxLength={500} rows={3} onChange={(event) => setDescription(event.target.value)} />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="share-tags">Tags (comma separated, up to 6)</Label>
-            <Input id="share-tags" value={tagText} placeholder="vertical, talking-head, captions" onChange={(event) => setTagText(event.target.value)} />
-            {tags.length ? <p className="text-xs text-muted-foreground">{tags.join(" · ")}</p> : null}
-          </div>
-          {listed ? (
-            <p className="text-xs text-muted-foreground">
-              “{listed.name}” by {listed.author} is already in the library under this name, so this is sent as revision{" "}
-              {revision}. If it isn&apos;t yours, say so in the submission and it will be listed under a new name.
+          <section className="flex flex-col gap-3">
+            <h3 className="text-sm font-semibold">1. Make a demo clip</h3>
+            <p className="-mt-1 text-xs text-muted-foreground">
+              People see this before adding your style. Pick a few seconds of a finished video that show it off.
             </p>
-          ) : null}
-          {metaError ? <p className="text-xs text-muted-foreground">{metaError}</p> : null}
-        </section>
+            <div className="grid gap-4 sm:grid-cols-[160px_1fr]">
+              <div className={`aspect-[9/16] overflow-hidden rounded-lg ${media.demo ? "bg-black" : "bg-muted"}`}>
+                {media.demo ? (
+                  <video key={fileUrl(media.demo)} src={fileUrl(media.demo)} poster={media.poster ? fileUrl(media.poster) : undefined} muted loop autoPlay playsInline controls className="size-full object-contain" />
+                ) : (
+                  <div className="flex size-full flex-col items-center justify-center gap-2 p-3 text-center text-xs text-muted-foreground">
+                    <Film className="size-5" /> No demo yet
+                  </div>
+                )}
+              </div>
+              <div className="flex flex-col gap-3">
+                {!canMakeDemo ? null : rendersError ? (
+                  <p role="alert" className="text-sm text-destructive">{rendersError}</p>
+                ) : groups === null ? (
+                  <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Loader2 className="size-4 animate-spin" /> Finding your renders…
+                  </p>
+                ) : groups.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    There are no rendered videos in this workspace yet. Export a video edited in this style, then come
+                    back to make the demo.
+                  </p>
+                ) : (
+                  <>
+                    <div className="flex flex-col gap-1.5">
+                      <Label htmlFor="share-render">A video edited in this style (from any project)</Label>
+                      <ChoiceSelect
+                        id="share-render"
+                        value={render}
+                        onValueChange={(value) => setRender(value)}
+                        className="h-9 rounded-md border border-input bg-transparent px-2 text-sm"
+                      >
+                        {groups.map((group) => (
+                          <optgroup key={group.slug} label={group.name}>
+                            {group.renders.map((entry) => (
+                              <option key={entry.path} value={`${group.slug}/${entry.path}`}>
+                                {entry.path.replace(/^renders\//, "")}
+                              </option>
+                            ))}
+                          </optgroup>
+                        ))}
+                      </ChoiceSelect>
+                    </div>
+                    <div className="flex gap-3">
+                      <div className="flex flex-1 flex-col gap-1.5">
+                        <Label htmlFor="share-start">Start (seconds)</Label>
+                        <Input id="share-start" inputMode="decimal" value={start} onChange={(event) => setStart(event.target.value)} />
+                      </div>
+                      <div className="flex flex-1 flex-col gap-1.5">
+                        <Label htmlFor="share-length">Length (2–{DEMO_MAX_SECONDS} s)</Label>
+                        <Input id="share-length" inputMode="decimal" value={length} onChange={(event) => setLength(event.target.value)} />
+                      </div>
+                    </div>
+                    <Button type="button" variant="outline" className="self-start" disabled={making || !render} onClick={() => void makeDemo()}>
+                      {making ? <Loader2 className="animate-spin" data-icon="inline-start" /> : <Film data-icon="inline-start" />}
+                      {making ? "Making the demo…" : hasDemo ? "Remake demo" : "Make demo"}
+                    </Button>
+                  </>
+                )}
+                <p className="text-xs text-muted-foreground">
+                  The demo is a small copy of part of your render, saved with the style. The render isn&apos;t changed.
+                  The hook usually shows the style best.
+                </p>
+                {!canMakeDemo && helperHint ? <p role="status" className="text-xs text-muted-foreground">{helperHint}</p> : null}
+                {demoError ? <p role="alert" className="text-sm text-destructive">{demoError}</p> : null}
+              </div>
+            </div>
+          </section>
 
-        <section className="flex flex-col gap-3">
-          <h3 className="text-sm font-semibold">3. Before you share</h3>
-          {CHECKS.map((label, index) => (
-            <label key={label} className="flex items-start gap-2 text-sm">
-              <Checkbox
-                checked={checks[index]}
-                onCheckedChange={(value) => setChecks((current) => current.map((item, i) => (i === index ? value === true : item)))}
-                className="mt-0.5"
-              />
-              <span>{label}</span>
-            </label>
-          ))}
-        </section>
+          <section className="flex flex-col gap-3">
+            <h3 className="text-sm font-semibold">2. Details</h3>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="share-author">Your name</Label>
+                <Input id="share-author" value={author} maxLength={60} onChange={(event) => setAuthor(event.target.value)} />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="share-github">GitHub username (optional)</Label>
+                <Input id="share-github" value={github} maxLength={40} onChange={(event) => setGithub(event.target.value)} />
+              </div>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="share-description">Description</Label>
+              <Textarea id="share-description" value={description} maxLength={500} rows={3} onChange={(event) => setDescription(event.target.value)} />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="share-tags">Tags (comma separated, up to 6)</Label>
+              <Input id="share-tags" value={tagText} placeholder="vertical, talking-head, captions" onChange={(event) => setTagText(event.target.value)} />
+              {tags.length ? <p className="text-xs text-muted-foreground">{tags.join(" · ")}</p> : null}
+            </div>
+            {listed ? (
+              <p className="text-xs text-muted-foreground">
+                “{listed.name}” by {listed.author} is already in the library under this name, so this is sent as revision{" "}
+                {revision}. If it isn&apos;t yours, say so in the submission and it will be listed under a new name.
+              </p>
+            ) : null}
+            {metaError ? <p className="text-xs text-muted-foreground">{metaError}</p> : null}
+          </section>
 
-        <section className="flex flex-col gap-2">
-          <h3 className="text-sm font-semibold">4. Submit</h3>
-          <p className="text-xs text-muted-foreground">
-            Download the submission, then open the form on GitHub and drag the zip into it. You need a GitHub account.
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" disabled={!ready || bundling} onClick={() => void download()}>
-              {bundling ? <Loader2 className="animate-spin" data-icon="inline-start" /> : <Download data-icon="inline-start" />}
-              Download {style.id}.zip
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={!ready || !downloaded || !meta}
-              onClick={() => {
-                if (!meta) return;
-                window.open(submissionIssueUrl(meta, style.id), "_blank", "noopener,noreferrer");
-                markSubmitted(style.id);
-                onSubmitted();
-              }}
-            >
-              <ExternalLink data-icon="inline-start" /> Open submission form
-            </Button>
-          </div>
-          {!hasDemo ? <p className="text-xs text-muted-foreground">Make a demo first.</p> : null}
-          {bundleError ? <p role="alert" className="text-sm text-destructive">{bundleError}</p> : null}
-        </section>
+          <section className="flex flex-col gap-3">
+            <h3 className="text-sm font-semibold">3. Before you share</h3>
+            {CHECKS.map((label, index) => (
+              <Label key={label} className="leading-normal select-auto font-normal flex items-start gap-2 text-sm">
+                <Checkbox
+                  checked={checks[index]}
+                  onCheckedChange={(value) => setChecks((current) => current.map((item, i) => (i === index ? value === true : item)))}
+                  className="mt-0.5"
+                />
+                <span>{label}</span>
+              </Label>
+            ))}
+          </section>
+
+          <section className="flex flex-col gap-2">
+            <h3 className="text-sm font-semibold">4. Submit</h3>
+            <p className="text-xs text-muted-foreground">
+              Download the submission, then open the form on GitHub and drag the zip into it. You need a GitHub account.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" disabled={!ready || bundling} onClick={() => void download()}>
+                {bundling ? <Loader2 className="animate-spin" data-icon="inline-start" /> : <Download data-icon="inline-start" />}
+                Download {style.id}.zip
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!ready || !downloaded || !meta}
+                onClick={() => {
+                  if (!meta) return;
+                  window.open(submissionIssueUrl(meta, style.id), "_blank", "noopener,noreferrer");
+                  markSubmitted(style.id);
+                  onSubmitted();
+                }}
+              >
+                <ExternalLink data-icon="inline-start" /> Open submission form
+              </Button>
+            </div>
+            {!hasDemo ? <p className="text-xs text-muted-foreground">Make a demo first.</p> : null}
+            {bundleError ? <p role="alert" className="text-sm text-destructive">{bundleError}</p> : null}
+          </section>
+        </DialogScrollArea>
       </DialogContent>
     </Dialog>
   );

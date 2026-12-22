@@ -43,6 +43,7 @@ import type {
   StudioProject,
   TextClip,
 } from "@/lib/studio/types";
+import { Textarea } from "@/components/ui/textarea";
 
 /** Screen pixels the pointer travels before a press becomes a drag. */
 const DRAG_START = 3;
@@ -538,13 +539,13 @@ function PropText({
       onPointerDown={(event) => event.stopPropagation()}
       onDoubleClick={(event) => event.stopPropagation()}
     >
-      <textarea
+      <Textarea
         ref={ref}
         aria-label="Text"
         value={value}
         rows={Math.min(4, Math.max(1, value.split("\n").length))}
         spellCheck={false}
-        className="block w-full resize-none rounded-md bg-background px-2 py-1.5 text-sm outline-none select-text focus:ring-1 focus:ring-ring"
+        className="field-sizing-fixed min-h-0 resize-none border-0 bg-background px-2 py-1.5 text-sm select-text focus-visible:ring-1 focus-visible:ring-ring"
         onChange={(event) => {
           setValue(event.target.value);
           onInput(event.target.value);

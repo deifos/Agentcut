@@ -5,6 +5,7 @@ import { Upload, Video, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyHeader, EmptyTitle, EmptyDescription, EmptyContent } from "@/components/ui/empty";
+import { Input } from "@/components/ui/input";
 
 /** Files are saved as project context. Only the first video fills the preview. */
 export function SimpleVideoInput({ disabled, onFiles, onRecord }: {
@@ -38,7 +39,7 @@ export function SimpleVideoInput({ disabled, onFiles, onRecord }: {
         </div>
         <p className="text-xs text-muted-foreground">One project. One video. Make it yours.</p>
       </EmptyContent>
-      <input ref={input} className="hidden" type="file" multiple aria-label="Upload video files" accept="video/*,image/*,audio/*" onChange={(event) => { if (event.target.files) void upload(Array.from(event.target.files)); event.target.value = ""; }} />
+      <Input ref={input} className="hidden" type="file" multiple aria-label="Upload video files" accept="video/*,image/*,audio/*" onChange={(event) => { if (event.target.files) void upload(Array.from(event.target.files)); event.target.value = ""; }} />
     </Empty>
   );
 }

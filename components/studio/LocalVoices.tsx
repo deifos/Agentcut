@@ -15,6 +15,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
 import { useSamplePlayer } from "./VoiceSamples";
 import { KOKORO_VOICES } from "@/packages/agentcut/src/studio/voice/kokoro-catalog";
 import { MING_VOICES } from "@/packages/agentcut/src/studio/voice/ming-catalog";
@@ -269,9 +270,9 @@ export function LocalVoices({
               {p.id === "ming"
                 ? "To create speech, install Ming from Voice-over settings. Choose CPU or a compatible NVIDIA GPU."
                 : "Connect the studio helper to create speech with Kokoro."}{" "}
-              <button className="underline" onClick={refresh}>
+              <Button variant="link" size="xs" className="h-auto p-0 font-normal text-inherit underline" onClick={refresh}>
                 Refresh
-              </button>
+              </Button>
               {p.id === "ming" ? (
                 <Button
                   className="mt-2"
@@ -382,7 +383,7 @@ export function LocalVoices({
               Ming only to create speech on this computer.
             </DialogDescription>
           </DialogHeader>
-          <label className="space-y-1 text-sm">
+          <Label className="leading-normal select-auto font-normal block space-y-1 text-sm">
             Run Ming on
             <ChoiceSelect
               aria-label="Ming processing device"
@@ -394,7 +395,7 @@ export function LocalVoices({
               <option value="cpu">CPU — slower, no GPU needed</option>
               <option value="cuda">NVIDIA GPU — faster</option>
             </ChoiceSelect>
-          </label>
+          </Label>
           {device === "cpu" ? (
             <p className="rounded-md border p-3 text-sm">
               CPU mode needs about 9 GB of free memory. We recommend at least 16
@@ -418,7 +419,7 @@ export function LocalVoices({
               mode also needs a compatible GPU and driver.
             </li>
           </ul>
-          <label className="space-y-1 text-sm">
+          <Label className="leading-normal select-auto font-normal block space-y-1 text-sm">
             Download and installation folder
             <Input
               aria-label="Ming installation folder"
@@ -427,7 +428,7 @@ export function LocalVoices({
               disabled={installing}
               placeholder="Full folder path on this computer"
             />
-          </label>
+          </Label>
           <p className="text-xs text-muted-foreground">
             Model files, runtime, downloads, and caches will go in this folder.
             Choose a drive with enough free space.

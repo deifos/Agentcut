@@ -168,18 +168,19 @@ export function CommunityStyles({
           {tags.length ? (
             <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by tag">
               {[null, ...tags].map((value) => (
-                <button
+                <Button variant="outline" size="xs"
                   key={value ?? "all"}
                   type="button"
                   aria-pressed={tag === value}
                   onClick={() => setTag(value)}
                   className={cn(
+                    "h-auto font-normal shadow-none",
                     "rounded-full border px-2.5 py-0.5 text-[12px] transition-colors",
-                    tag === value ? "border-foreground bg-foreground text-background" : "border-border text-muted-foreground hover:text-foreground",
+                    tag === value ? "border-foreground bg-foreground text-background hover:bg-foreground hover:text-background" : "border-border text-muted-foreground hover:text-foreground",
                   )}
                 >
                   {value ?? "All"}
-                </button>
+                </Button>
               ))}
             </div>
           ) : null}
@@ -206,7 +207,7 @@ export function CommunityStyles({
               {shown.map((entry) => {
                 const installed = installedCopy(saved.styles, entry, catalog);
                 return (
-                  <button
+                  <Button variant="plain"
                     key={entry.id}
                     type="button"
                     onClick={() => setOpenId(entry.id)}
@@ -227,7 +228,7 @@ export function CommunityStyles({
                     <span className="text-sm font-semibold">{entry.name}</span>
                     <span className="text-[11px] text-muted-foreground">by {entry.author.name}</span>
                     <span className="line-clamp-3 text-xs leading-relaxed text-muted-foreground">{entry.description}</span>
-                  </button>
+                  </Button>
                 );
               })}
             </div>
@@ -352,76 +353,80 @@ function CommunityStyleDetail({
               <img src={communityFileUrl(entry.poster)} alt="" className="block max-h-[50vh] w-full object-contain md:max-h-[92vh]" />
             )}
           </div>
-          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto p-5">
-            <div>
-              <DialogTitle className="text-lg">{entry.name}</DialogTitle>
-              <p className="mt-1 text-xs text-muted-foreground">
-                by{" "}
-                {entry.author.github ? (
-                  <a className="underline underline-offset-2" href={`https://github.com/${entry.author.github}`} target="_blank" rel="noreferrer">
-                    {entry.author.name}
-                  </a>
-                ) : (
-                  entry.author.name
-                )}
-                {" · "}revision {entry.revision}
-              </p>
-            </div>
-            <DialogDescription className="text-sm text-muted-foreground">{entry.description}</DialogDescription>
-            {entry.tags.length ? (
-              <div className="flex flex-wrap gap-1.5">
-                {entry.tags.map((value) => (
-                  <span key={value} className="rounded-full border px-2 py-0.5 text-[11px] text-muted-foreground">{value}</span>
-                ))}
-              </div>
-            ) : null}
-            <div className="flex flex-col gap-1.5">
-              <span className="text-sm font-medium">Editing rules the agent will follow</span>
-              {promptError ? (
-                <p role="alert" className="text-sm text-destructive">{promptError}</p>
-              ) : prompt === null ? (
-                <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <Loader2 className="size-4 animate-spin" /> Loading the rules…
+          <ScrollArea className="flex min-h-0 flex-col" viewportClassName="min-h-0 overscroll-contain [&>div]:!flex [&>div]:min-h-full [&>div]:flex-col">
+            <div className="flex flex-1 flex-col gap-3 p-5">
+              <div>
+                <DialogTitle className="text-lg">{entry.name}</DialogTitle>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  by{" "}
+                  {entry.author.github ? (
+                    <a className="underline underline-offset-2" href={`https://github.com/${entry.author.github}`} target="_blank" rel="noreferrer">
+                      {entry.author.name}
+                    </a>
+                  ) : (
+                    entry.author.name
+                  )}
+                  {" · "}revision {entry.revision}
                 </p>
-              ) : (
-                <pre className="max-h-[38vh] overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-muted p-3 font-sans text-[13px] leading-relaxed">
-                  {prompt}
-                </pre>
-              )}
-            </div>
-            {installed && !installed.current ? (
-              <p className="text-xs text-muted-foreground">
-                You have an older revision of this style. Adding this one keeps your copy as it is.
-              </p>
-            ) : null}
-            {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-            {!canInstall && installHint ? <p role="status" className="text-xs text-muted-foreground">{installHint}</p> : null}
-            <div className="mt-auto flex flex-wrap gap-2 pt-2">
-              <Button
-                type="button"
-                disabled={!prompt || !canInstall || disabled || busy !== null}
-                onClick={() => void add(true)}
-              >
-                {busy === "apply" ? <Loader2 className="animate-spin" data-icon="inline-start" /> : <Sparkles data-icon="inline-start" />}
-                {inStyles ? "Apply to this video" : "Add and apply to this video"}
-              </Button>
-              {inStyles ? (
-                <span className="flex items-center gap-1.5 px-2 text-sm text-muted-foreground">
-                  <Check className="size-4" /> In your saved styles
-                </span>
-              ) : (
+              </div>
+              <DialogDescription className="text-sm text-muted-foreground">{entry.description}</DialogDescription>
+              {entry.tags.length ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {entry.tags.map((value) => (
+                    <span key={value} className="rounded-full border px-2 py-0.5 text-[11px] text-muted-foreground">{value}</span>
+                  ))}
+                </div>
+              ) : null}
+              <div className="flex flex-col gap-1.5">
+                <span className="text-sm font-medium">Editing rules the agent will follow</span>
+                {promptError ? (
+                  <p role="alert" className="text-sm text-destructive">{promptError}</p>
+                ) : prompt === null ? (
+                  <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Loader2 className="size-4 animate-spin" /> Loading the rules…
+                  </p>
+                ) : (
+                  <ScrollArea type="auto" className="rounded-md bg-muted" viewportClassName="max-h-[38vh] [&>div]:!block">
+                    <pre className="whitespace-pre-wrap break-words p-3 font-sans text-[13px] leading-relaxed">
+                      {prompt}
+                    </pre>
+                  </ScrollArea>
+                )}
+              </div>
+              {installed && !installed.current ? (
+                <p className="text-xs text-muted-foreground">
+                  You have an older revision of this style. Adding this one keeps your copy as it is.
+                </p>
+              ) : null}
+              {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+              {!canInstall && installHint ? <p role="status" className="text-xs text-muted-foreground">{installHint}</p> : null}
+              <div className="mt-auto flex flex-wrap gap-2 pt-2">
                 <Button
                   type="button"
-                  variant="outline"
-                  disabled={!prompt || !canInstall || busy !== null}
-                  onClick={() => void add(false)}
+                  disabled={!prompt || !canInstall || disabled || busy !== null}
+                  onClick={() => void add(true)}
                 >
-                  {busy === "add" ? <Loader2 className="animate-spin" data-icon="inline-start" /> : null}
-                  Add to my styles
+                  {busy === "apply" ? <Loader2 className="animate-spin" data-icon="inline-start" /> : <Sparkles data-icon="inline-start" />}
+                  {inStyles ? "Apply to this video" : "Add and apply to this video"}
                 </Button>
-              )}
+                {inStyles ? (
+                  <span className="flex items-center gap-1.5 px-2 text-sm text-muted-foreground">
+                    <Check className="size-4" /> In your saved styles
+                  </span>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={!prompt || !canInstall || busy !== null}
+                    onClick={() => void add(false)}
+                  >
+                    {busy === "add" ? <Loader2 className="animate-spin" data-icon="inline-start" /> : null}
+                    Add to my styles
+                  </Button>
+                )}
+              </div>
             </div>
-          </div>
+          </ScrollArea>
         </div>
       </DialogContent>
     </Dialog>

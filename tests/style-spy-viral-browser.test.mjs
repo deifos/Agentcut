@@ -118,7 +118,7 @@ test(
 
       await clickEl(`[...document.querySelectorAll('button')].find(b => b.textContent.includes('Show optional filters'))`);
       await clickEl(`document.querySelector('[role="switch"]')`);
-      assert.equal(await page.evaluate(`document.querySelectorAll('select').length`), 0);
+      assert.equal(await page.evaluate(`document.querySelectorAll('select:not([aria-hidden])').length`), 0);
       // 4. Search Dubai chocolate with 10M min views and 100K max followers
       await page.evaluate(`(() => {
         const setVal = (sel, val) => {
@@ -188,15 +188,15 @@ test(
         `[...document.querySelectorAll('[role="dialog"] button')].find(b => b.textContent.includes('Make my version')).click()`,
       );
       await page.evaluate(
-        `(async()=>{const d=Date.now()+4000;while(document.querySelectorAll('[role="dialog"] input[type="checkbox"]').length !== 3){if(Date.now()>d)throw new Error('Aspect checkboxes did not render');await new Promise(r=>setTimeout(r,30))}})()`,
+        `(async()=>{const d=Date.now()+4000;while(document.querySelectorAll('[role="dialog"] [role="checkbox"]').length !== 3){if(Date.now()>d)throw new Error('Aspect checkboxes did not render');await new Promise(r=>setTimeout(r,30))}})()`,
       );
       const checkedStates = await page.evaluate(
-        `[...document.querySelectorAll('[role="dialog"] input[type="checkbox"]')].map(c => c.checked)`,
+        `[...document.querySelectorAll('[role="dialog"] [role="checkbox"]')].map(c => c.getAttribute('aria-checked') === 'true')`,
       );
       assert.deepEqual(checkedStates, [true, true, true], "All three aspects default to selected");
 
       // Uncheck Narrative structure (2nd checkbox) and submit
-      await page.evaluate(`document.querySelectorAll('[role="dialog"] input[type="checkbox"]')[1].click()`);
+      await page.evaluate(`document.querySelectorAll('[role="dialog"] [role="checkbox"]')[1].click()`);
       await page.evaluate("new Promise(r=>setTimeout(r,40))");
       await page.evaluate(
         `[...document.querySelectorAll('[role="dialog"] button')].find(b => b.textContent.trim() === 'Make my version').click()`,

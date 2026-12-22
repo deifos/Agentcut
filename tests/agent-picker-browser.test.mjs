@@ -68,6 +68,11 @@ test("one picker sets the agent, an exact model and the thinking level", { skip:
     await radio("Agent", "Codex");
     assert.deepEqual(await picked(), { id: "codex", model: null, effort: null });
     assert.equal(await page.evaluate("document.querySelector('[aria-label=\"Search models\"]').value"), "");
+    // A long list scrolls in the shadcn scroll area, not with the browser's scrollbar.
+    const list = await page.evaluate(`(() => { const view = document.querySelector('[aria-label="Model"]').closest('[data-slot=scroll-area-viewport]'); view.scrollTop = 9999; return { scrolled: view.scrollTop, native: view.offsetWidth - view.clientWidth, bar: Boolean(view.parentElement.querySelector('[data-slot=scroll-area-thumb]')) }; })()`);
+    assert.ok(list.scrolled > 0 && list.native === 0 && list.bar, JSON.stringify(list));
+    await wait();
+    if (process.env.PICKER_SHOT) writeFileSync(process.env.PICKER_SHOT.replace(".png", "-long.png"), Buffer.from((await page.send("Page.captureScreenshot")).data, "base64"));
     await radio("Model", "GPT B");
     assert.equal(await page.evaluate("document.querySelectorAll('[aria-label=\"Thinking level\"] [role=radio]').length"), 2);
     await radio("Agent", "Claude");

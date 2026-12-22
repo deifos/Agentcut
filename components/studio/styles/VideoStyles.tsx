@@ -107,7 +107,7 @@ function useVideoPresets(library: AssetEntry[]) {
 function PresetCard({ preset, active, onSelect }: { preset: VideoPreset; active: boolean; onSelect(): void }) {
   const [hover, setHover] = useState(false);
   return (
-    <button
+    <Button variant="plain"
       type="button"
       onClick={onSelect}
       onPointerEnter={() => setHover(true)}
@@ -133,7 +133,7 @@ function PresetCard({ preset, active, onSelect }: { preset: VideoPreset; active:
         <span className="truncate text-[13px] font-bold">{preset.name}</span>
         <span className="ml-auto shrink-0 rounded-full border border-border/70 px-2 py-0.5 text-[10px] text-muted-foreground">{preset.kind}</span>
       </div>
-    </button>
+    </Button>
   );
 }
 
@@ -269,7 +269,7 @@ export function VideoStyles({
                           const on = picked.includes(img.path);
                           return (
                             <TooltipHint content={fileName(img.path)} key={img.path}>
-                              <label tabIndex={0} className={cn("relative cursor-pointer overflow-hidden rounded-md border", on ? "border-foreground" : "border-border/60")}>
+                              <Label tabIndex={0} className={cn("leading-normal select-auto font-normal block", "relative cursor-pointer overflow-hidden rounded-md border", on ? "border-foreground" : "border-border/60")}>
                                 {/* eslint-disable-next-line @next/next/no-img-element -- a local helper file */}
                                 <img src={studioFileUrl(slug, img.path)} alt="" loading="lazy" className="block aspect-square w-full bg-muted object-cover" />
                                 <Checkbox
@@ -277,7 +277,7 @@ export function VideoStyles({
                                   onCheckedChange={(checked) => set(field.id, checked ? [...picked, img.path] : picked.filter((p) => p !== img.path))}
                                   className="absolute right-0.5 bottom-0.5 size-3.5 bg-background"
                                 />
-                              </label>
+                              </Label>
                             </TooltipHint>
                           );
                         })}
@@ -293,14 +293,14 @@ export function VideoStyles({
               ))}
               <div className="flex rounded-md border border-border/70 p-0.5 text-[11px]">
                 {(["new", "this"] as const).map((t) => (
-                  <button
+                  <Button variant="ghost" size="xs"
                     key={t}
                     type="button"
                     onClick={() => setTarget(t)}
-                    className={cn("flex-1 rounded px-2 py-1", target === t ? "bg-muted font-semibold" : "text-muted-foreground hover:text-foreground")}
+                    className={cn("h-auto text-[11px] font-normal", "flex-1 rounded px-2 py-1", target === t ? "bg-muted font-semibold" : "text-muted-foreground hover:text-foreground")}
                   >
                     {t === "new" ? "New project" : "This project"}
-                  </button>
+                  </Button>
                 ))}
               </div>
             </div>

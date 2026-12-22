@@ -6,6 +6,8 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type Pointe
 import { Copy, Diamond, Eye, Loader2, Plus, Scale, Sparkles, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Slider } from "@/components/ui/slider";
 import { cn } from "@/lib/utils";
 import { captureFrame } from "@/lib/studio/capture";
 import { analyzePixels, colorIssues, type FrameStats } from "@/lib/studio/color/analyze";
@@ -23,7 +25,7 @@ import type { AssetEntry, ColorGrade, GradeFields, GradeKey, GradeBand, GradeCur
 import { GRADE_BANDS, bakeCurve, gradeAtFrame, isNeutralGrade, parseCube, type CubeLut } from "@/motion/components/color/grade";
 import { warmGradeShaders } from "@/motion/components/color/grade-effect";
 import { GRADE_LOOKS } from "@/motion/components/color/looks";
-import { RangeField, Section } from "@/components/studio/StudioInspector";
+import { RangeField, Section, useSliderEdit } from "@/components/studio/StudioInspector";
 import { confirmDestructive } from "@/components/studio/ConfirmHost";
 
 export interface ColorTools {
@@ -93,10 +95,10 @@ function Segments<T extends string>({ value, options, onChange }: { value: T; op
   return (
     <div className="flex flex-wrap gap-0.5 rounded-md bg-muted/40 p-0.5">
       {options.map((option) => (
-        <button key={option.id} type="button" onClick={() => onChange(option.id)}
-          className={cn(SEGMENT, "flex-1", option.id === value && "bg-background text-foreground")}>
+        <Button variant="ghost" size="xs" key={option.id} type="button" onClick={() => onChange(option.id)}
+          className={cn("h-auto", SEGMENT, "flex-1", option.id === value && "bg-background text-foreground")}>
           {option.label}
-        </button>
+        </Button>
       ))}
     </div>
   );
@@ -204,10 +206,11 @@ function Wheel({ label, x, y, level, disabled, onPreview, onCommit }: {
   const ref = useRef<HTMLDivElement>(null);
   // Holds its own position while moving, so a move re-renders this wheel and nothing else.
   const [moving, setMoving] = useState<{ x: number; y: number; level: number } | null>(null);
+  const levelEdit = useSliderEdit((next) => onPreview({ x, y, level: next }), (next) => onCommit({ x, y, level: next }));
   const dragging = moving !== null;
   const shownX = moving?.x ?? x;
   const shownY = moving?.y ?? y;
-  const shownLevel = moving?.level ?? level;
+  const shownLevel = levelEdit.moving ?? level;
   const positionFrom = (event: ReactPointerEvent) => {
     const rect = ref.current!.getBoundingClientRect();
     let px = ((event.clientX - rect.left) / rect.width) * 2 - 1;
@@ -262,29 +265,20 @@ function Wheel({ label, x, y, level, disabled, onPreview, onCommit }: {
         />
       </div>
       <span className="text-[10px] font-semibold text-muted-foreground">{label}</span>
-      <input
-        type="range"
-        min={-1}
-        max={1}
-        step={0.01}
-        value={shownLevel}
-        disabled={disabled}
-        aria-label={`${label} level`}
-        className="h-1 w-full accent-foreground"
-        onChange={(event) => {
-          const next = { x, y, level: Number(event.target.value) };
-          setMoving(next);
-          onPreview(next);
-        }}
-        onPointerUp={(event) => {
-          setMoving(null);
-          onCommit({ x, y, level: Number(event.currentTarget.value) });
-        }}
-        onKeyUp={(event) => {
-          setMoving(null);
-          onCommit({ x, y, level: Number(event.currentTarget.value) });
-        }}
-      />
+      <div className="w-full" {...levelEdit.wrapperProps}>
+        <Slider
+          min={-1}
+          max={1}
+          step={0.01}
+          value={[shownLevel]}
+          disabled={disabled}
+          thumbAriaLabel={`${label} level`}
+          trackClassName="data-[orientation=horizontal]:h-1.5"
+          thumbClassName="h-3.5 w-2"
+          onValueChange={([value]) => levelEdit.change(value)}
+          onValueCommit={levelEdit.commit}
+        />
+      </div>
     </div>
   );
 }
@@ -408,11 +402,11 @@ function LookThumb({ source, grade, label, active, disabled, title, onClick }: {
     });
   }, [source, grade]);
   return (
-    <button type="button" title={title} disabled={disabled} onClick={onClick} data-testid={`look-${label}`}
+    <Button variant="plain" type="button" title={title} disabled={disabled} onClick={onClick} data-testid={`look-${label}`}
       className={cn("group min-w-0 overflow-hidden rounded border text-left", active ? "border-foreground" : "border-border/60 hover:border-foreground/50")}>
       <canvas ref={ref} className="aspect-video w-full bg-muted object-cover" />
       <span className="block truncate px-1 py-0.5 text-[10px] font-medium text-muted-foreground group-hover:text-foreground">{label}</span>
-    </button>
+    </Button>
   );
 }
 
@@ -679,28 +673,28 @@ export function ColorPanel({
       title={title}
       right={
         <span className="flex items-center gap-1">
-          <button
+          <Button variant="ghost" size="xs"
             type="button"
             aria-pressed={scopesOpen}
             onClick={() => setScopesOpen((open) => !open)}
-            className={cn(SEGMENT, scopesOpen && "bg-muted text-foreground")}
+            className={cn("h-auto", SEGMENT, scopesOpen && "bg-muted text-foreground")}
           >
             Scopes
-          </button>
+          </Button>
           {hasGrade ? (
             <>
-              <button
+              <Button variant="ghost" size="xs"
                 type="button"
                 title="Hold to see the picture without this grade"
                 aria-label="Hold to compare with the original"
                 disabled={disabled}
-                className={SEGMENT}
+                className={cn("h-auto", SEGMENT)}
                 onPointerDown={() => setLiveClip(liveId, { grade: undefined })}
                 onPointerUp={() => clearLiveClip(liveId)}
                 onPointerLeave={() => clearLiveClip(liveId)}
               >
                 <Eye className="size-3" />
-              </button>
+              </Button>
               <Button type="button" variant="ghost" size="xs" disabled={disabled}
                 onClick={async () => {
                   const confirmed = await confirmDestructive({
@@ -734,9 +728,9 @@ export function ColorPanel({
       {tab === "basic" ? (
         <div className="space-y-2">
           {sliders(BASIC)}
-          <button type="button" className={SEGMENT} onClick={() => setShowMore((open) => !open)}>
+          <Button variant="ghost" size="xs" type="button" className={cn("h-auto", SEGMENT)} onClick={() => setShowMore((open) => !open)}>
             {showMore ? "Fewer controls" : "More controls"}
-          </button>
+          </Button>
           {showMore ? sliders(MORE) : null}
         </div>
       ) : null}
@@ -783,7 +777,7 @@ export function ColorPanel({
         <div className="space-y-2">
           <div className="flex gap-1" role="radiogroup" aria-label="Colour band">
             {GRADE_BANDS.map((name) => (
-              <button
+              <Button variant="plain"
                 key={name}
                 type="button"
                 role="radio"
@@ -837,21 +831,21 @@ export function ColorPanel({
             <div className="space-y-1 rounded border border-border/60 p-1.5">
               <div className="flex items-center justify-between gap-1 text-[10px]">
                 <span className="truncate font-medium" title={shown.lut}>{shown.lut.split("/").pop()}</span>
-                <button type="button" aria-label="Remove LUT" disabled={disabled} onClick={async () => {
+                <Button variant="ghost" size="icon-xs" className="size-4 rounded" type="button" aria-label="Remove LUT" disabled={disabled} onClick={async () => {
                   const confirmed = await confirmDestructive({
                     title: "Remove this LUT from the grade?",
                     description: "The .cube file stays in assets/looks/. You can bring it back with Undo.",
                     action: "Remove LUT",
                   });
                   if (confirmed) write({ lut: undefined, lutStrength: undefined }, false);
-                }}><X className="size-3" /></button>
+                }}><X className="size-3" /></Button>
               </div>
               <RangeField label="LUT strength" disabled={disabled} value={shown.lutStrength ?? 1} min={0} max={1} step={0.01} format={percent}
                 onPreview={(value) => write({ lutStrength: value }, true)} onCommit={(value) => write({ lutStrength: value }, false)} />
             </div>
           ) : null}
           <div className="flex gap-1">
-            <input ref={fileInput} type="file" accept=".cube" className="hidden" onChange={(event) => {
+            <Input ref={fileInput} type="file" accept=".cube" className="hidden" onChange={(event) => {
               const file = event.target.files?.[0];
               event.target.value = "";
               if (file) void importCube(file);
@@ -953,17 +947,17 @@ export function ColorPanel({
           <ul className="flex flex-wrap gap-1">
             {grade.keys.map((key) => (
               <li key={key.frame} className={cn("flex items-center gap-1 rounded border px-1 text-[10px] tabular-nums", key.frame === localFrame ? "border-foreground" : "border-border/60")}>
-                <button type="button" title={key.hold ? "Jumps to the next key" : "Eases to the next key"} onClick={() => toggleHold(key.frame)} disabled={disabled}>
+                <Button variant="plain" type="button" title={key.hold ? "Jumps to the next key" : "Eases to the next key"} onClick={() => toggleHold(key.frame)} disabled={disabled}>
                   {key.frame}f {key.hold ? "hold" : ""}
-                </button>
-                <button type="button" aria-label={`Remove key at frame ${key.frame}`} onClick={async () => {
+                </Button>
+                <Button variant="ghost" size="icon-xs" className="size-4 rounded" type="button" aria-label={`Remove key at frame ${key.frame}`} onClick={async () => {
                     const confirmed = await confirmDestructive({
                       title: `Remove the key at frame ${key.frame}?`,
                       description: "You can bring it back with Undo.",
                       action: "Remove key",
                     });
                     if (confirmed) removeKey(key.frame);
-                  }} disabled={disabled}><X className="size-2.5" /></button>
+                  }} disabled={disabled}><X className="size-2.5" /></Button>
               </li>
             ))}
           </ul>

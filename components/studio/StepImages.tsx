@@ -10,6 +10,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { studioFileUrl } from "@/lib/studio/bundle";
 import { useAgentName } from "@/components/studio/StudioAgent";
@@ -36,7 +37,7 @@ export function StepImages({
     <>
       <div className="flex flex-wrap gap-1 pl-6">
         {images.slice(0, SHOWN).map((path, index) => (
-          <button
+          <Button variant="plain"
             key={path}
             type="button"
             onClick={() => setOpen(index)}
@@ -60,7 +61,7 @@ export function StepImages({
                 +{extra}
               </span>
             ) : null}
-          </button>
+          </Button>
         ))}
       </div>
       <Dialog
@@ -107,24 +108,26 @@ export function StepImages({
                 ) : null}
               </div>
               {images.length > 1 ? (
-                <div className="flex gap-1 overflow-x-auto pb-1">
-                  {images.map((path, index) => (
-                    <button
-                      key={path}
-                      type="button"
-                      onClick={() => setOpen(index)}
-                      className={cn(
-                        "h-12 shrink-0 overflow-hidden rounded border-2 bg-black",
-                        index === open
-                          ? "border-primary"
-                          : "border-transparent opacity-70 hover:opacity-100",
-                      )}
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element -- served by the local helper */}
-                      <img src={url(path)} alt="" className="h-full w-auto" />
-                    </button>
-                  ))}
-                </div>
+                <ScrollArea type="auto" scrollbars="horizontal">
+                  <div className="flex w-max gap-1 pb-3">
+                    {images.map((path, index) => (
+                      <Button variant="plain"
+                        key={path}
+                        type="button"
+                        onClick={() => setOpen(index)}
+                        className={cn(
+                          "h-12 shrink-0 overflow-hidden rounded border-2 bg-black",
+                          index === open
+                            ? "border-primary"
+                            : "border-transparent opacity-70 hover:opacity-100",
+                        )}
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element -- served by the local helper */}
+                        <img src={url(path)} alt="" className="h-full w-auto" />
+                      </Button>
+                    ))}
+                  </div>
+                </ScrollArea>
               ) : null}
             </>
           ) : null}

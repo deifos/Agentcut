@@ -3,6 +3,7 @@
 // Files the user points Claude at: chips in the chat composer and on sent messages,
 // plus the drag-and-drop format the assets list uses to drop a file into the chat.
 import { TooltipHint } from "@/components/ui/tooltip";
+import { Button } from "@/components/ui/button";
 import { AudioLines, File as FileIcon, Film, Image as ImageIcon, Type, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { fileName } from "@/lib/studio/format";
@@ -150,9 +151,9 @@ export function ReferenceChip({
           {preview ? <span className="text-[10px] text-muted-foreground">{reference.kind === "video" ? "Video" : "Image"}</span> : null}
         </span>
         {onRemove ? (
-          <button type="button" onClick={onRemove} aria-label={`Remove ${fileName(reference.path)}`} className={cn("-mr-0.5 rounded p-px text-muted-foreground hover:bg-background hover:text-foreground", preview && "m-0 flex size-7 shrink-0 items-center justify-center self-start rounded-full p-1")}>
+          <Button variant="ghost" size="icon-xs" type="button" onClick={onRemove} aria-label={`Remove ${fileName(reference.path)}`} className={cn("size-auto", "-mr-0.5 rounded p-px text-muted-foreground hover:bg-background hover:text-foreground dark:hover:bg-background", preview && "m-0 flex size-7 shrink-0 items-center justify-center self-start rounded-full p-1")}>
             <X className="size-3" />
-          </button>
+          </Button>
         ) : null}
       </span>
     </TooltipHint>

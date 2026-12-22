@@ -6,6 +6,7 @@ import { LocalVoices } from "./LocalVoices";
 import { TooltipHint } from "@/components/ui/tooltip";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
+  ChevronRight,
   AudioLines,
   Download,
   FolderOpen,
@@ -34,6 +35,10 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { ColorPicker } from "@/components/ui/color-picker";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   getMotionStyle,
   MOTION_COMPONENTS,
@@ -127,8 +132,8 @@ function Row({
 }) {
   return (
     <TooltipHint content={hint}>
-      <label tabIndex={0}
-        className="grid grid-cols-[84px_minmax(0,1fr)] items-center gap-2 text-[11px]"
+      <Label tabIndex={0}
+        className="leading-normal select-auto font-normal grid grid-cols-[84px_minmax(0,1fr)] items-center gap-2 text-[11px]"
       >
         <span className="flex min-w-0 flex-col">
           <span className="truncate font-semibold text-muted-foreground">
@@ -141,13 +146,13 @@ function Row({
           ) : null}
         </span>
         <span className="min-w-0">{children}</span>
-      </label>
+      </Label>
     </TooltipHint>
   );
 }
 
 const inputClass =
-  "h-7 w-full min-w-0 rounded-md border border-border/70 bg-background px-2 text-[12px] outline-none focus:border-foreground/50 disabled:opacity-50";
+  "h-7 w-full min-w-0 rounded-md border border-border/70 bg-background px-2 text-[12px] placeholder:text-muted-foreground/60 md:text-[12px]";
 
 function NumberField({
   value,
@@ -184,7 +189,7 @@ function NumberField({
   };
   return (
     <span className="flex items-center gap-1">
-      <input
+      <Input
         type="number"
         className={inputClass}
         value={shown}
@@ -243,13 +248,13 @@ function TextField({
     },
   };
   return multiline ? (
-    <textarea
+    <Textarea
       {...props}
       rows={3}
-      className={cn(inputClass, "h-auto resize-y py-1.5")}
+      className={cn(inputClass, "field-sizing-fixed h-auto min-h-0 resize-y py-1.5")}
     />
   ) : (
-    <input
+    <Input
       {...props}
       className={inputClass}
       onKeyDown={(event) => {
@@ -317,6 +322,34 @@ function ColorField({
   );
 }
 
+/**
+ * Live preview while a slider moves, one commit when it stops. The value lives here meanwhile, so a move
+ * re-renders this row and nothing else.
+ */
+export function useSliderEdit(onPreview: (value: number) => void, onCommit: (value: number) => void) {
+  const [moving, setMoving] = useState<number | null>(null);
+  const movingRef = useRef<number | null>(null);
+  const finish = () => {
+    const next = movingRef.current;
+    if (next === null) return;
+    movingRef.current = null;
+    setMoving(null);
+    onCommit(next);
+  };
+  return {
+    moving,
+    change: (next: number) => {
+      movingRef.current = next;
+      setMoving(next);
+      onPreview(next);
+    },
+    // For arrow keys the slider reports the commit before the change, so wait for the change.
+    commit: () => queueMicrotask(finish),
+    // A drag that ends back where it started gets no commit from the slider, but the edit still has to end.
+    wrapperProps: { onPointerUp: finish, onPointerCancel: finish },
+  };
+}
+
 /** The editor's slider look (label baked into the fill, value badge on the right). */
 export function RangeField({
   value,
@@ -339,35 +372,19 @@ export function RangeField({
   label: string;
   disabled?: boolean;
 }) {
-  // The slider keeps its own value while dragging, so a move re-renders this row and nothing else.
-  const [moving, setMoving] = useState<number | null>(null);
-  const movingRef = useRef<number | null>(null);
-  const finish = (next: number) => {
-    movingRef.current = null;
-    setMoving(null);
-    onCommit(next);
-  };
+  const edit = useSliderEdit(onPreview, onCommit);
   return (
-    <div
-      // A drag that ends back where it started gets no commit from the slider, but the edit still has to end.
-      onPointerUp={() => {
-        if (movingRef.current !== null) finish(movingRef.current);
-      }}
-    >
+    <div {...edit.wrapperProps}>
       <LabeledSlider
         label={label}
-        value={moving ?? value}
+        value={edit.moving ?? value}
         min={min}
         max={max}
         step={step}
         disabled={disabled}
         formatValue={format}
-        onChange={(next) => {
-          movingRef.current = next;
-          setMoving(next);
-          onPreview(next);
-        }}
-        sliderProps={{ onValueCommit: ([next]) => finish(next) }}
+        onChange={edit.change}
+        sliderProps={{ onValueCommit: edit.commit }}
       />
     </div>
   );
@@ -518,7 +535,7 @@ function ClipInspector({
   if (selection.length > 1) {
     return (
       <Section title={`${selection.length} clips selected`}>
-        <button
+        <Button variant="outline" size="sm"
           type="button"
           disabled={readOnly}
           onClick={async () => {
@@ -538,10 +555,10 @@ function ClipInspector({
             onCommit(deleteClips(current.layers, ids), current.layers);
             onSelect([]);
           }}
-          className="flex h-8 items-center gap-1.5 rounded-md border border-red-500/40 px-3 text-xs font-semibold text-red-400 hover:bg-red-500/10"
+          className="shadow-none flex h-8 items-center gap-1.5 rounded-md border border-red-500/40 bg-transparent px-3 has-[>svg]:px-3 text-xs font-semibold text-red-400 hover:bg-red-500/10 hover:text-red-400"
         >
           <Trash2 className="size-3.5" /> Delete clips
-        </button>
+        </Button>
       </Section>
     );
   }
@@ -658,26 +675,28 @@ function ClipInspector({
         ) : null}
         {hasVariants && kind !== "audio" ? (
           <div className="flex items-center gap-1 rounded-md bg-muted/40 p-1 text-[11px]">
-            <button
+            <Button variant="ghost" size="xs"
               type="button"
               onClick={() => setScope("all")}
               className={cn(
+                "h-auto text-[11px] font-normal",
                 "flex-1 rounded px-2 py-1",
                 scope === "all" && "bg-background font-semibold",
               )}
             >
               All sizes
-            </button>
-            <button
+            </Button>
+            <Button variant="ghost" size="xs"
               type="button"
               onClick={() => setScope("variant")}
               className={cn(
+                "h-auto text-[11px] font-normal",
                 "flex-1 rounded px-2 py-1",
                 scope === "variant" && "bg-background font-semibold",
               )}
             >
               Only {variant}
-            </button>
+            </Button>
           </div>
         ) : null}
       </Section>
@@ -755,15 +774,14 @@ function ClipInspector({
             onAssetsChanged={onAssetsChanged}
           />
           <Section title="Inherit">
-            <label className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+            <Label className="leading-normal select-auto font-normal flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
               Project grade and adjustment layers apply
-              <input
-                type="checkbox"
+              <Checkbox
                 disabled={locked}
                 checked={(view as ImageClip).inheritGrade === true}
-                onChange={(event) => patch({ inheritGrade: event.target.checked ? true : undefined } as Partial<StudioClip>)}
+                onCheckedChange={(checked) => patch({ inheritGrade: checked === true ? true : undefined } as Partial<StudioClip>)}
               />
-            </label>
+            </Label>
           </Section>
         </>
       ) : null}
@@ -798,15 +816,14 @@ function ClipInspector({
             }}
           />
           <Section title="Inherit">
-            <label className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+            <Label className="leading-normal select-auto font-normal flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
               Project grade and adjustment layers apply
-              <input
-                type="checkbox"
+              <Checkbox
                 disabled={locked}
                 checked={(view as VideoClip).inheritGrade !== false}
-                onChange={(event) => patch({ inheritGrade: event.target.checked ? undefined : false } as Partial<StudioClip>)}
+                onCheckedChange={(checked) => patch({ inheritGrade: checked === true ? undefined : false } as Partial<StudioClip>)}
               />
-            </label>
+            </Label>
           </Section>
           {(view as VideoClip).cursor ? (
             <CursorFields
@@ -832,7 +849,7 @@ function ClipInspector({
       ) : null}
 
       <Section title="Clip">
-        <button
+        <Button variant="outline" size="sm"
           type="button"
           disabled={locked}
           onClick={async () => {
@@ -849,10 +866,10 @@ function ClipInspector({
             onCommit(deleteClips(current.layers, [clip.id]), current.layers);
             onSelect([]);
           }}
-          className="flex h-8 items-center gap-1.5 rounded-md border border-red-500/40 px-3 text-xs font-semibold text-red-400 hover:bg-red-500/10 disabled:opacity-40"
+          className="shadow-none flex h-8 items-center gap-1.5 rounded-md border border-red-500/40 bg-transparent px-3 has-[>svg]:px-3 text-xs font-semibold text-red-400 hover:bg-red-500/10 hover:text-red-400 disabled:opacity-40"
         >
           <Trash2 className="size-3.5" /> Delete
-        </button>
+        </Button>
         <p className="font-mono text-[10px] text-muted-foreground">
           id: {clip.id}
         </p>
@@ -1244,7 +1261,7 @@ function SceneFileFields({
       <p className="text-[10px] text-muted-foreground">
         scenes/{clip.scene}.tsx · props passed to the scene:
       </p>
-      <textarea
+      <Textarea
         value={draft}
         disabled={disabled}
         spellCheck={false}
@@ -1266,7 +1283,7 @@ function SceneFileFields({
         rows={Math.min(16, Math.max(4, draft.split("\n").length))}
         className={cn(
           inputClass,
-          "h-auto resize-y py-1.5 font-mono text-[11px]",
+          "field-sizing-fixed h-auto min-h-0 resize-y py-1.5 font-mono text-[11px] md:text-[11px]",
           error && "border-red-500",
         )}
       />
@@ -1434,12 +1451,16 @@ function CaptionFields({
           disabled={disabled}
         />
       </Row>
-      <details className="text-[11px]">
-        <summary className="cursor-pointer text-muted-foreground">
-          Words
-        </summary>
-        <WordsEditor clip={clip} disabled={disabled} patch={patch} />
-      </details>
+      <Collapsible className="text-[11px]">
+        <CollapsibleTrigger asChild>
+          <Button type="button" variant="ghost" size="xs" className="group -ml-1.5 h-auto rounded-md px-1.5 py-1 text-[11px] font-normal text-muted-foreground">
+            <ChevronRight className="transition-transform group-data-[state=open]:rotate-90" /> Words
+          </Button>
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <WordsEditor clip={clip} disabled={disabled} patch={patch} />
+        </CollapsibleContent>
+      </Collapsible>
     </Section>
   );
 }
@@ -1705,13 +1726,12 @@ function AudioFields({
             />
           </Row>
           <Row label="Loop">
-            <input
-              type="checkbox"
+            <Checkbox
               checked={Boolean(audio.loop)}
               disabled={disabled}
-              onChange={(event) =>
+              onCheckedChange={(checked) =>
                 patch({
-                  loop: event.target.checked || undefined,
+                  loop: checked === true || undefined,
                 } as Partial<StudioClip>)
               }
             />
@@ -1719,13 +1739,12 @@ function AudioFields({
         </>
       ) : (
         <Row label="Muted">
-          <input
-            type="checkbox"
+          <Checkbox
             checked={Boolean((clip as VideoClip).muted)}
             disabled={disabled}
-            onChange={(event) =>
+            onCheckedChange={(checked) =>
               patch({
-                muted: event.target.checked || undefined,
+                muted: checked === true || undefined,
               } as Partial<StudioClip>)
             }
           />
@@ -2036,7 +2055,7 @@ function AssetsPanel({
             >
               {asset.kind === "audio" ? (
                 <TooltipHint content={previewing === asset.path ? "Stop" : "Play"}>
-                  <button
+                  <Button variant="ghost" size="icon-xs"
                     type="button"
                     aria-label={
                       previewing === asset.path
@@ -2044,14 +2063,14 @@ function AssetsPanel({
                         : `Play ${fileName(asset.path)}`
                     }
                     onClick={() => togglePreview(asset)}
-                    className={`shrink-0 rounded p-0.5 hover:bg-background hover:text-foreground ${previewing === asset.path ? "text-primary" : "text-muted-foreground"}`}
+                    className={`size-auto shrink-0 rounded p-0.5 hover:bg-background hover:text-foreground dark:hover:bg-background ${previewing === asset.path ? "text-primary" : "text-muted-foreground"}`}
                   >
                     {previewing === asset.path ? (
                       <Pause className="size-3.5" />
                     ) : (
                       <Play className="size-3.5" />
                     )}
-                  </button>
+                  </Button>
                 </TooltipHint>
               ) : asset.kind === "image" ? (
                 // eslint-disable-next-line @next/next/no-img-element -- thumbnail of a local helper file
@@ -2066,46 +2085,47 @@ function AssetsPanel({
               )}
               <PopoverTrigger asChild>
                 <TooltipHint content={`Preview ${asset.path}. Drag into the chat to point at it.`}>
-                  <button
+                  <Button variant="plain"
                     type="button"
                     className="min-w-0 flex-1 truncate text-left text-[12px] hover:underline"
                   >
                     {fileName(asset.path)}
-                  </button>
+                  </Button>
                 </TooltipHint>
               </PopoverTrigger>
               <span className="shrink-0 text-[10px] text-muted-foreground">
                 {formatBytes(asset.size)}
               </span>
               <TooltipHint content={`Ask ${agentName} to use this`}>
-                <button
+                <Button variant="ghost" size="icon-xs"
                   type="button"
                   aria-label={`Ask ${agentName} about ${fileName(asset.path)}`}
                   onClick={() => setOpenPreview(isOpen ? null : asset.path)}
                   className={cn(
-                    "rounded p-0.5 text-primary hover:bg-primary/10",
+                    "size-auto",
+                    "rounded p-0.5 text-primary hover:bg-primary/10 hover:text-primary dark:hover:bg-primary/10",
                     isOpen
                       ? "opacity-100"
                       : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
                   )}
                 >
                   <MessageSquarePlus className="size-3.5" />
-                </button>
+                </Button>
               </TooltipHint>
               {canAdd ? (
                 <TooltipHint content="Add at the playhead">
-                  <button aria-label="Add at the playhead"
+                  <Button variant="ghost" size="icon-xs" aria-label="Add at the playhead"
                     type="button"
                     disabled={readOnly || adding !== null}
                     onClick={() => void addToTimeline(asset)}
-                    className="rounded p-0.5 text-muted-foreground opacity-0 hover:bg-background hover:text-foreground group-hover:opacity-100 disabled:opacity-30"
+                    className="size-auto rounded p-0.5 text-muted-foreground opacity-0 hover:bg-background hover:text-foreground dark:hover:bg-background group-hover:opacity-100 disabled:opacity-30"
                   >
                     {adding === asset.path ? (
                       <Loader2 className="size-3.5 animate-spin" />
                     ) : (
                       <Plus className="size-3.5" />
                     )}
-                  </button>
+                  </Button>
                 </TooltipHint>
               ) : null}
             </div>
@@ -2157,11 +2177,11 @@ function AssetsPanel({
       <Section
         title="Project assets"
         right={
-          <button
+          <Button variant="ghost" size="xs"
             type="button"
             onClick={() => inputRef.current?.click()}
             disabled={readOnly}
-            className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="h-auto flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             {uploading > 0 ? (
               <Loader2 className="size-3 animate-spin" />
@@ -2169,7 +2189,7 @@ function AssetsPanel({
               <Upload className="size-3" />
             )}{" "}
             Upload
-          </button>
+          </Button>
         }
       >
         <div className="mb-2 space-y-1.5">
@@ -2205,7 +2225,7 @@ function AssetsPanel({
             </div>
           ) : null}
         </div>
-        <input
+        <Input
           ref={inputRef}
           type="file"
           multiple

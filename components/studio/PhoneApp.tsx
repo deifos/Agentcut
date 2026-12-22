@@ -11,6 +11,12 @@ import { ChoiceSelect } from "@/components/ui/choice-select";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Progress } from "@/components/ui/progress";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Textarea } from "@/components/ui/textarea";
 import { createPhoneResultLink } from "@/lib/studio/phone-result";
 import {
   PHONE_MAX_ASSETS,
@@ -542,13 +548,13 @@ export function PhoneApp() {
             <section className="space-y-5 rounded-xl border bg-card p-5">
               <div className="flex items-center justify-between gap-3">
                 <h2 className="font-semibold">Send assets</h2>
-                <button
-                  className="text-sm text-muted-foreground underline"
+                <Button variant="link" size="xs"
+                  className="h-auto p-0 font-normal text-sm text-muted-foreground underline"
                   disabled={busy}
                   onClick={() => void disconnect()}
                 >
                   Disconnect
-                </button>
+                </Button>
               </div>
               <div
                 role="status"
@@ -578,42 +584,42 @@ export function PhoneApp() {
                 </p>
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <label
-                  className={`cursor-pointer rounded-lg border bg-primary px-3 py-4 text-center font-medium text-primary-foreground ${busy ? "pointer-events-none opacity-50" : ""}`}
+                <Label
+                  className={`leading-normal select-auto block text-base cursor-pointer rounded-lg border bg-primary px-3 py-4 text-center font-medium text-primary-foreground ${busy ? "pointer-events-none opacity-50" : ""}`}
                 >
                   <Video className="mx-auto mb-2 size-5" />
                   Record video
-                  <input
+                  <Input
                     aria-label="Record video"
                     type="file"
                     accept="video/*"
                     capture="environment"
-                    className="sr-only"
+                    className="sr-only size-px min-w-0 border-0 p-0 shadow-none"
                     disabled={busy}
                     onChange={(e) => {
                       select(Array.from(e.target.files || []));
                       e.target.value = "";
                     }}
                   />
-                </label>
-                <label
-                  className={`cursor-pointer rounded-lg border px-3 py-4 text-center font-medium ${busy ? "pointer-events-none opacity-50" : ""}`}
+                </Label>
+                <Label
+                  className={`leading-normal select-auto block text-base cursor-pointer rounded-lg border px-3 py-4 text-center font-medium ${busy ? "pointer-events-none opacity-50" : ""}`}
                 >
                   <Images className="mx-auto mb-2 size-5" />
                   Choose assets
-                  <input
+                  <Input
                     aria-label="Choose assets"
                     type="file"
                     multiple
                     accept="video/*,image/*,audio/*,.m4a,.flac"
-                    className="sr-only"
+                    className="sr-only size-px min-w-0 border-0 p-0 shadow-none"
                     disabled={busy}
                     onChange={(e) => {
                       select(Array.from(e.target.files || []));
                       e.target.value = "";
                     }}
                   />
-                </label>
+                </Label>
               </div>
               {files.length > 0 && (
                 <div className="space-y-2">
@@ -636,37 +642,39 @@ export function PhoneApp() {
                       Clear
                     </Button>
                   </div>
-                  <ul className="max-h-64 space-y-2 overflow-y-auto">
-                    {files.map((file, index) => (
-                      <li
-                        key={`${file.name}-${file.lastModified}-${index}`}
-                        className="flex items-center gap-3 rounded-lg border p-3"
-                      >
-                        <span className="rounded bg-muted px-2 py-1 text-xs uppercase">
-                          {file.name.split(".").pop()}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-medium">
-                            {file.name}
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            {(file.size / 1024 / 1024).toFixed(1)} MB
-                          </p>
-                        </div>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          aria-label={`Remove ${file.name}`}
-                          disabled={busy}
-                          onClick={() =>
-                            setFiles(files.filter((_, i) => i !== index))
-                          }
+                  <ScrollArea type="auto" viewportClassName="max-h-64 [&>div]:!block">
+                    <ul className="space-y-2">
+                      {files.map((file, index) => (
+                        <li
+                          key={`${file.name}-${file.lastModified}-${index}`}
+                          className="flex items-center gap-3 rounded-lg border p-3"
                         >
-                          Remove
-                        </Button>
-                      </li>
-                    ))}
-                  </ul>
+                          <span className="rounded bg-muted px-2 py-1 text-xs uppercase">
+                            {file.name.split(".").pop()}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-medium">
+                              {file.name}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              {(file.size / 1024 / 1024).toFixed(1)} MB
+                            </p>
+                          </div>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            aria-label={`Remove ${file.name}`}
+                            disabled={busy}
+                            onClick={() =>
+                              setFiles(files.filter((_, i) => i !== index))
+                            }
+                          >
+                            Remove
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
+                  </ScrollArea>
                   <p className="text-xs text-muted-foreground">
                     Choose more assets to add to this batch.
                   </p>
@@ -711,7 +719,7 @@ export function PhoneApp() {
                       ],
                     ] as const
                   ).map(([key, label, options]) => (
-                    <label key={key} className="space-y-2 text-sm">
+                    <Label key={key} className="leading-normal select-auto font-normal block space-y-2 text-sm">
                       <span className="block font-medium">{label}</span>
                       <ChoiceSelect
                         value={editing[key]}
@@ -734,7 +742,7 @@ export function PhoneApp() {
                           </option>
                         ))}
                       </ChoiceSelect>
-                    </label>
+                    </Label>
                   ))}
                 </div>
                 <p className="text-xs text-muted-foreground">
@@ -751,14 +759,14 @@ export function PhoneApp() {
                   helper.
                 </p>
               </fieldset>
-              <label className="block space-y-2 text-sm font-medium">
+              <Label className="leading-normal select-auto block space-y-2 text-sm font-medium">
                 <span>
                   Edit instructions{" "}
                   <span className="font-normal text-muted-foreground">
                     (optional)
                   </span>
                 </span>
-                <textarea
+                <Textarea
                   value={prompt}
                   maxLength={6000}
                   disabled={busy}
@@ -767,25 +775,24 @@ export function PhoneApp() {
                     localStorage.setItem(`${STORAGE}.prompt`, e.target.value);
                   }}
                   rows={4}
-                  className="w-full resize-y rounded-lg border bg-background p-3"
+                  className="field-sizing-fixed resize-y rounded-lg bg-background p-3 text-base font-normal md:text-base"
                   placeholder="Make a 30-second vertical video with captions."
                 />
-              </label>
+              </Label>
               <p className="text-xs text-muted-foreground">
                 With no instructions, Agentcut uses your editing choices above
                 and keeps the original video shape.
               </p>
-              <label className="flex items-start gap-3 text-sm">
-                <input
-                  type="checkbox"
+              <Label className="leading-normal select-auto font-normal flex items-start gap-3 text-sm">
+                <Checkbox
                   checked={auto}
                   disabled={busy}
                   className="mt-1"
-                  onChange={(e) => {
-                    setAuto(e.target.checked);
+                  onCheckedChange={(checked) => {
+                    setAuto(checked === true);
                     localStorage.setItem(
                       `${STORAGE}.auto`,
-                      String(e.target.checked),
+                      String(checked === true),
                     );
                   }}
                 />
@@ -793,7 +800,7 @@ export function PhoneApp() {
                   Send this batch automatically after choosing files or
                   recording a video. Use the instructions above.
                 </span>
-              </label>
+              </Label>
               <Button
                 className="w-full"
                 disabled={!files.length || busy}
@@ -820,7 +827,7 @@ export function PhoneApp() {
                 <p className="text-sm">
                   {transferLabel} / {progress}%
                 </p>
-                <progress
+                <Progress
                   className="w-full"
                   value={progress}
                   max={100}

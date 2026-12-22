@@ -430,6 +430,7 @@ export interface StudioInspectorProps {
     layers: StudioLayers,
     base?: StudioLayers,
     durationInFrames?: number,
+    rest?: { layers: StudioLayers; delta: number },
   ): void;
   onSelect(ids: string[]): void;
   onSaveProject(project: StudioProject): void;
@@ -656,6 +657,7 @@ function ClipInspector({
                   result.delta
                     ? Math.max(1, doc.project.durationInFrames + result.delta)
                     : undefined,
+                  result.rest,
                 );
                 return;
               }
@@ -1839,6 +1841,7 @@ const ASSET_FILTERS: { value: AssetFilter; label: string }[] = [
 ];
 
 function AssetsPanel({
+  getDoc,
   getBridge,
   doc,
   assets,
@@ -1953,12 +1956,16 @@ function AssetsPanel({
         )) as { frames?: number };
         if (info.frames) duration = Math.max(1, info.frames);
       }
+      // The agent may have edited the timeline while the file was read: add to what's there now.
+      const current = getDoc();
+      if (!current?.layers || !current.project || current.slug !== doc.slug)
+        throw new Error("Another project opened, so the file wasn't added.");
       const from = Math.min(
         frameStore.get(),
-        Math.max(0, doc.project.durationInFrames - 1),
+        Math.max(0, current.project.durationInFrames - 1),
       );
       const id = uniqueClipId(
-        doc.layers,
+        current.layers,
         fileName(asset.path).replace(/\.[^.]+$/, ""),
       );
       const clip = {
@@ -1968,10 +1975,10 @@ function AssetsPanel({
         duration,
         src: asset.path,
       } as StudioClip;
-      const result = addClip(doc.layers, kind, clip, {
+      const result = addClip(current.layers, kind, clip, {
         trackName: kind === "audio" ? "SFX" : undefined,
       });
-      onCommit(result.layers);
+      onCommit(result.layers, current.layers);
       onSelect([id]);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error));

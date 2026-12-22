@@ -184,6 +184,7 @@ type DragState =
       points: number[];
       moved: boolean;
       latest: StudioLayers | null;
+      rest?: { layers: StudioLayers; delta: number };
       /** Length change of the video from a ripple trim (0 otherwise). */
       delta: number;
     }
@@ -202,11 +203,15 @@ export interface StudioTimelineProps {
   onScrubStart?(): void;
   onScrubEnd?(): void;
   onPreview(layers: StudioLayers): void;
-  /** `durationInFrames` when the edit also changes the video's length (a ripple trim). */
+  /**
+   * `durationInFrames` when the edit also changes the video's length (a ripple trim). `rest` when only
+   * the clip was trimmed: the same trim with everything after it moved too.
+   */
   onCommit(
     layers: StudioLayers,
     base?: StudioLayers,
     durationInFrames?: number,
+    rest?: { layers: StudioLayers; delta: number },
   ): void;
   onSplit(): void;
   onDelete(): void;
@@ -788,9 +793,11 @@ export function StudioTimeline(props: StudioTimelineProps) {
           );
           drag.latest = result.layers;
           drag.delta = result.delta;
+          drag.rest = result.rest;
         } else {
           drag.latest = trimClip(drag.base, drag.clipId, drag.edge, frame);
           drag.delta = 0;
+          drag.rest = undefined;
         }
         onPreview(drag.latest);
       }
@@ -822,6 +829,7 @@ export function StudioTimeline(props: StudioTimelineProps) {
           drag.type === "trim" && drag.delta !== 0
             ? Math.max(1, durationInFrames + drag.delta)
             : undefined,
+          drag.type === "trim" ? drag.rest : undefined,
         );
       else if (drag.moved) onPreview(drag.base);
     },

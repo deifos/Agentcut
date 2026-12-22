@@ -279,7 +279,8 @@ function accompaniesScenes(layers: StudioLayers, trackIndex: number, clip: Studi
   return layers.tracks.some((track, index) => {
     if (index === trackIndex || !isRippleTrack(track.kind)) return false;
     const clips: StudioClip[] = track.clips;
-    // Several scenes in front of it (upper tracks come first) fill its whole length (sparse titles or transitions over a scene don't).
+    // Several scenes in front of it (upper tracks come first) fill its whole length. Sparse titles
+    // or transitions over a scene don't.
     const during = clips.filter((other) => other.from < end && clipEnd(other) > clip.from);
     const covered = during.reduce(
       (sum, other) => sum + Math.min(end, clipEnd(other)) - Math.max(clip.from, other.from),
@@ -303,15 +304,20 @@ function accompaniesScenes(layers: StudioLayers, trackIndex: number, clip: Studi
  * Ripple trim: move a clip's end to `frame` and shift everything that starts at or after its old
  * end, on every track (plus markers), by the same amount, so voiceover and sound effects stay with
  * their scenes. Clips that span the cut and run to the end of the video (a background, captions)
- * stretch with it. A background or overlay that accompanies other scenes is only trimmed.
- * Returns the change in length so the caller can resize the project.
+ * stretch with it. Returns the change in length so the caller can resize the project.
+ *
+ * A background or overlay that accompanies other scenes is only trimmed. The layout can't always
+ * tell those from a main scene (say, one under wall-to-wall titles), so `rest` is then the same trim
+ * with everything after it moved too, for the caller to offer. Scenes that play across the end then
+ * change length with it; there is no `rest` when one starts in the part that goes.
  */
 export function rippleTrimEnd(
   layers: StudioLayers,
   clipId: string,
   frame: number,
   projectEnd: number,
-): { layers: StudioLayers; delta: number } {
+  moveRest = false,
+): { layers: StudioLayers; delta: number; rest?: { layers: StudioLayers; delta: number } } {
   const location = findClip(layers, clipId);
   if (!location) return { layers, delta: 0 };
   const oldEnd = clipEnd(location.clip);
@@ -319,8 +325,21 @@ export function rippleTrimEnd(
   const delta = newEnd - oldEnd;
   if (delta === 0) return { layers, delta: 0 };
   const trimmed = trimClip(layers, clipId, "end", newEnd);
-  if (accompaniesScenes(layers, location.trackIndex, location.clip))
-    return { layers: trimmed, delta: Math.max(0, newEnd - Math.max(oldEnd, projectEnd)) };
+  if (!moveRest && accompaniesScenes(layers, location.trackIndex, location.clip)) {
+    const others = layers.tracks.flatMap((track) =>
+      (track.clips as StudioClip[])
+        .filter((clip) => clip.id !== clipId)
+        .map((clip) => ({ from: clip.from, scene: isRippleTrack(track.kind) })),
+    );
+    const follows =
+      others.some((clip) => clip.from >= oldEnd) &&
+      !others.some((clip) => clip.scene && clip.from >= newEnd && clip.from < oldEnd);
+    // Past the end of the video, the trim alone already makes it longer.
+    const longer = Math.max(0, newEnd - Math.max(oldEnd, projectEnd));
+    if (!follows) return { layers: trimmed, delta: longer };
+    const rest = rippleTrimEnd(layers, clipId, frame, projectEnd, true);
+    return { layers: trimmed, delta: longer, rest: { layers: rest.layers, delta: rest.delta - longer } };
+  }
   const reachesEnd = (clip: StudioClip) => clipEnd(clip) >= projectEnd - 1;
   const tracks = trimmed.tracks.map((track) =>
     mapClips(track, (clips) =>
@@ -331,6 +350,10 @@ export function rippleTrimEnd(
             ...clip,
             from: Math.max(0, clip.from + delta),
           } as StudioClip;
+        if (moveRest && isRippleTrack(track.kind) && clipEnd(clip) > Math.min(oldEnd, newEnd)) {
+          const end = clipEnd(clip) >= oldEnd ? clipEnd(clip) + delta : Math.min(clipEnd(clip), newEnd);
+          return { ...clip, duration: end - clip.from } as StudioClip;
+        }
         // Spans the edit point: stretch it only if it's a full-length layer that can stretch.
         if (
           clipEnd(clip) > oldEnd &&
@@ -364,6 +387,51 @@ export function rippleTrimEnd(
       : marker,
   );
   return { layers: { ...trimmed, tracks, markers }, delta };
+}
+
+/** Do two values hold the same data? The order of an object's keys doesn't matter. */
+export function sameData(a: unknown, b: unknown) {
+  const text = (value: unknown) =>
+    JSON.stringify(value, (_key, item: unknown) =>
+      item && typeof item === "object" && !Array.isArray(item)
+        ? Object.fromEntries(Object.entries(item).sort(([x], [y]) => (x < y ? -1 : 1)))
+        : item,
+    );
+  return text(a) === text(b);
+}
+
+/**
+ * An edit made on `base` (as `edited`), applied to `current`, which someone else changed meanwhile.
+ * Only for edits to existing clips' own settings that nobody else touched; null when they clash or
+ * the edit does more (adds, deletes or moves clips between tracks).
+ */
+export function rebaseEdit(base: StudioLayers, edited: StudioLayers, current: StudioLayers): StudioLayers | null {
+  const frame = (layers: StudioLayers) => ({
+    ...layers,
+    tracks: layers.tracks.map((track) => ({ ...track, clips: (track.clips as StudioClip[]).map((clip) => clip.id).sort() })),
+  });
+  if (!sameData(frame(base), frame(edited))) return null;
+  let result = current;
+  for (const track of edited.tracks) {
+    for (const clip of track.clips as StudioClip[]) {
+      const before = findClip(base, clip.id)!.clip as unknown as Record<string, unknown>;
+      const after = clip as unknown as Record<string, unknown>;
+      const changed = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(
+        (key) => !sameData(before[key], after[key]),
+      );
+      if (changed.length === 0) continue;
+      const now = findClip(current, clip.id);
+      if (!now || now.track.id !== track.id || now.track.locked) return null;
+      const theirs = now.clip as unknown as Record<string, unknown>;
+      if (changed.some((key) => !sameData(before[key], theirs[key]))) return null;
+      result = updateClip(
+        result,
+        clip.id,
+        Object.fromEntries(changed.map((key) => [key, after[key]])) as Partial<StudioClip>,
+      );
+    }
+  }
+  return result;
 }
 
 /** Split a clip at a timeline frame into two clips. */

@@ -19,6 +19,7 @@ import {
 import { forgetDecodedAudio } from "@/lib/studio/audio/decode";
 import { evaluateStudioBundle, fetchStudioBundle } from "@/lib/studio/bundle";
 import { usePlayheadReset } from "@/components/studio/usePlaying";
+import { rebaseEdit, sameData } from "@/lib/studio/edit";
 import { createFrameStore } from "@/lib/studio/frame-store";
 import { createPreviewPerfStore } from "@/lib/studio/preview-perf";
 import { formatBytes } from "@/lib/studio/format";
@@ -275,6 +276,22 @@ export function useStudioController() {
   const unsavedLength = useRef<{ slug: string; before: number; after: number } | null>(null);
   /** Project whose last timeline edit couldn't be saved: the next payload replaces what's on screen. */
   const refusedRef = useRef<string | null>(null);
+  /** The timeline without a drag's preview, and how often someone else has replaced it. */
+  const settled = useRef<{ layers: StudioLayers | null; version: number }>({ layers: null, version: 0 });
+  /** The version the open project started at: an edit from before it belongs to another project. */
+  const projectVersion = useRef(0);
+  /** Which of those versions a layers state belongs to, to notice an edit that began on an older one. */
+  const versions = useRef(new WeakMap<StudioLayers, number>());
+  const settle = useCallback((layers: StudioLayers) => {
+    settled.current.layers = layers;
+    versions.current.set(layers, settled.current.version);
+  }, []);
+  const isOutdated = useCallback((layers: StudioLayers) => {
+    const version = versions.current.get(layers);
+    return version !== undefined && version !== settled.current.version;
+  }, []);
+  /** Counts finished timeline saves (see fetchProject). */
+  const saves = useRef(0);
 
   // Latest values for socket callbacks and agent tools.
   const latest = useRef({
@@ -385,12 +402,24 @@ export function useStudioController() {
     (payload: ProjectPayload & { dir?: string }) => {
       const refused = refusedRef.current === payload.slug;
       if (refused) refusedRef.current = null;
-      latest.current.doc = mergePayload(latest.current.doc, payload, refused);
+      const before = latest.current.doc;
+      const next = mergePayload(before, payload, refused);
+      latest.current.doc = next;
+      const sameProject = before?.slug === next.slug;
+      if (next.layers && (next.layers !== before?.layers || !sameProject)) {
+        // The same timeline written again (say, formatted differently) isn't a new version.
+        if (sameProject && sameData(next.layers, settled.current.layers)) next.layers = settled.current.layers;
+        else {
+          settled.current.version += 1;
+          if (!sameProject) projectVersion.current = settled.current.version;
+          settle(next.layers);
+        }
+      }
       setDoc(latest.current.doc);
       if (refused) revertLength();
       return latest.current.doc;
     },
-    [revertLength],
+    [revertLength, settle],
   );
 
   const flushWrite = useCallback(() => {
@@ -416,6 +445,7 @@ export function useStudioController() {
           baseHash: current.layersHash,
         });
         refusedRef.current = null;
+        saves.current += 1;
         if (!pending.layers) unsavedLength.current = null;
         if (latest.current.doc?.slug === slug) {
           latest.current.doc = {
@@ -473,6 +503,15 @@ export function useStudioController() {
     return task;
   }, [receive, resetHistory]);
 
+  /** Read a project from disk. A save that lands meanwhile makes the answer old: read it again. */
+  const fetchProject = useCallback(async (bridge: StudioBridge, slug: string) => {
+    for (let attempt = 1; ; attempt += 1) {
+      const before = saves.current;
+      const result = await bridge.request<OpenProjectResult>("studio.project.open", { slug }, 120_000);
+      if (saves.current === before || attempt === 3) return result;
+    }
+  }, []);
+
   /** Let agent tools waiting for `slug` go on (error = null) or fail. */
   const settlePreviewWaits = useCallback(
     (slug: string, error: Error | null) => {
@@ -499,11 +538,13 @@ export function useStudioController() {
       if (writeRef.current.layers || seq !== openSeq.current) return;
       setOpening(true);
       try {
-        const result = await bridge.request<OpenProjectResult>(
-          "studio.project.open",
-          { slug },
-          120_000,
-        );
+        const result = await fetchProject(bridge, slug);
+        // The project on screen could still be edited while this one was opening: save that first.
+        while (writeRef.current.layers && seq === openSeq.current && latest.current.doc?.slug !== slug) {
+          const unsaved = writeRef.current.layers;
+          await flushWrite();
+          if (writeRef.current.layers === unsaved) return;
+        }
         if (seq !== openSeq.current) return;
         const isNewProject = latest.current.doc?.slug !== slug;
         receive(result);
@@ -537,7 +578,7 @@ export function useStudioController() {
         if (seq === openSeq.current) setOpening(false);
       }
     },
-    [flushWrite, frameStore, loadBundle, receive, resetHistory, settlePreviewWaits],
+    [fetchProject, flushWrite, frameStore, loadBundle, receive, resetHistory, settlePreviewWaits],
   );
 
   /**
@@ -590,18 +631,14 @@ export function useStudioController() {
     if (!bridge || !current) return;
     const seq = openSeq.current;
     await flushWrite();
-    const result = await bridge.request<OpenProjectResult>(
-      "studio.project.open",
-      { slug: current.slug },
-      120_000,
-    );
+    const result = await fetchProject(bridge, current.slug);
     // The user opened another project while this one was building: don't switch back.
     if (seq !== openSeq.current || latest.current.doc?.slug !== current.slug)
       return;
     receive(result);
     setBundle(result.bundle);
     await loadBundle(current.slug, result.bundle);
-  }, [flushWrite, loadBundle, receive]);
+  }, [fetchProject, flushWrite, loadBundle, receive]);
 
   const createProject = useCallback(
     async (name: string, options: { vertical?: boolean; folderDate?: string } = {}) => {
@@ -704,17 +741,49 @@ export function useStudioController() {
   );
 
   /** Show layers without saving (during a drag). */
-  const previewLayers = useCallback((layers: StudioLayers) => {
+  const previewLayers = useCallback((preview: StudioLayers) => {
+    // A cancelled drag puts back the layers it started from, which can be older than the agent's.
+    const layers = (isOutdated(preview) && settled.current.layers) || preview;
     setDoc((previous) => (previous ? { ...previous, layers } : previous));
-  }, []);
+  }, [isOutdated]);
 
-  /** Save layers as one undo step. `base` = the layers before the gesture. */
+  /**
+   * Save layers as one undo step. `base` = the layers before the gesture. `rest` = the same edit with
+   * everything after it moved too, offered to the user (see rippleTrimEnd).
+   */
   const commitLayers = useCallback(
-    (layers: StudioLayers, base?: StudioLayers, durationInFrames?: number) => {
+    function commit(
+      edited: StudioLayers,
+      base?: StudioLayers,
+      durationInFrames?: number,
+      rest?: { layers: StudioLayers; delta: number },
+    ) {
       const current = latest.current.doc;
       if (!current?.layers) return;
-      const before = base ?? current.layers;
+      let before = base ?? current.layers;
+      let layers = edited;
       if (before === layers) return;
+      if (isOutdated(before) && settled.current.layers) {
+        // The agent changed the timeline during this edit: put the edit on top of its version.
+        const theirs = settled.current.layers;
+        const otherProject = (versions.current.get(before) ?? 0) < projectVersion.current;
+        const rebased =
+          durationInFrames === undefined && !otherProject ? rebaseEdit(before, edited, theirs) : null;
+        if (!rebased || rebased === theirs) {
+          setDoc((previous) => (previous ? { ...previous, layers: theirs } : previous));
+          latest.current.doc = { ...current, layers: theirs };
+          if (!rebased)
+            toast.message(
+              otherProject
+                ? "Another project opened while you were editing, so your change wasn't applied."
+                : "The agent changed the timeline while you were editing, so your change wasn't applied. Try it again.",
+            );
+          return;
+        }
+        before = theirs;
+        layers = rebased;
+        rest = undefined;
+      }
       if (
         durationInFrames !== undefined &&
         current.project &&
@@ -730,9 +799,24 @@ export function useStudioController() {
       setHistorySize({ past: history.past.length, future: 0 });
       setDoc((previous) => (previous ? { ...previous, layers } : previous));
       latest.current.doc = { ...(latest.current.doc ?? current), layers };
+      settle(layers);
       scheduleWrite(current.slug, layers);
+      if (rest) {
+        toast.message("Only this clip was trimmed.", {
+          id: "trim-rest",
+          action: {
+            label: "Move the rest too",
+            onClick: () => {
+              const frames = latest.current.doc?.project?.durationInFrames;
+              if (settled.current.layers === layers && frames)
+                commit(rest.layers, layers, Math.max(1, frames + rest.delta));
+              else toast.message("The timeline changed since that trim. Trim the clip again.");
+            },
+          },
+        });
+      } else toast.dismiss("trim-rest");
     },
-    [scheduleWrite, saveLength],
+    [isOutdated, scheduleWrite, saveLength, settle],
   );
 
   /** After undo/redo: if that state came with its own project length, put it back. */
@@ -757,9 +841,10 @@ export function useStudioController() {
     });
     setDoc({ ...current, layers: previous });
     latest.current.doc = { ...current, layers: previous };
+    settle(previous);
     scheduleWrite(current.slug, previous);
     restoreDuration(previous);
-  }, [scheduleWrite, restoreDuration]);
+  }, [scheduleWrite, restoreDuration, settle]);
 
   const redo = useCallback(() => {
     const current = latest.current.doc;
@@ -774,9 +859,10 @@ export function useStudioController() {
     });
     setDoc({ ...current, layers: next });
     latest.current.doc = { ...current, layers: next };
+    settle(next);
     scheduleWrite(current.slug, next);
     restoreDuration(next);
-  }, [scheduleWrite, restoreDuration]);
+  }, [scheduleWrite, restoreDuration, settle]);
 
   // ---------------------------------------------------------------------------
   // Chat

@@ -1,6 +1,6 @@
 import { createRoot } from "react-dom/client";
 import { useStudioController } from "@/components/studio/useStudioController";
-import { rippleTrimEnd } from "@/lib/studio/edit";
+import { moveClip, rippleTrimEnd } from "@/lib/studio/edit";
 
 /** The helper's side of the connection: two files, and a "changed on disk" event after each save. */
 const clip = (id: string, from: number, duration: number) => ({ id, from, duration, scene: "Beat" });
@@ -12,11 +12,16 @@ const disk = {
   /** How long opening the project takes. */
   slow: 0,
 };
+/** A second project, for switching while an edit waits to be saved. */
+const other = structuredClone({ project: { ...disk.project, name: "Other" }, layers: disk.layers });
 const hash = (value: unknown) => JSON.stringify(value);
-const payload = () => ({
-  slug: "film", project: disk.project, layers: disk.layers, projectHash: hash(disk.project), layersHash: hash(disk.layers),
+const payload = (slug = "film") => {
+  const { project, layers } = slug === "film" ? disk : other;
+  return {
+  slug, project, layers, projectHash: hash(project), layersHash: hash(layers),
   issues: [], scenes: ["Beat"], projectValid: true, layersValid: true,
-});
+  };
+};
 
 class FakeHelper {
   static current: FakeHelper;
@@ -35,7 +40,7 @@ class FakeHelper {
     let error: unknown;
     if (method === "studio.info") result = { projects: [{ slug: "film", name: "Film" }] };
     if (method === "studio.project.open" && disk.offline) error = { message: "offline" };
-    else if (method === "studio.project.open") result = { ...payload(), dir: "", bundle: null, assets: [], chat: { sessionId: null, messages: [], running: null } };
+    else if (method === "studio.project.open") result = { ...payload(params.slug), dir: "", bundle: null, assets: [], chat: { sessionId: null, messages: [], running: null } };
     if (method === "studio.assets.list") result = { assets: [], library: [] };
     if (method === "studio.project.write") { disk.project = params.project; this.changed(); }
     if (method === "studio.layers.write") {
@@ -65,7 +70,28 @@ function Page() {
       disk.layers.tracks[0].clips[2].from = from;
       FakeHelper.current.changed();
     },
+    /** The agent saves the same timeline with its keys in another order. */
+    rewrite: () => {
+      disk.layers = { tracks: disk.layers.tracks, markers: disk.layers.markers, version: disk.layers.version };
+      FakeHelper.current.changed();
+    },
+    dropTrim: (end: number) => {
+      const base = (window as never as { dragBase: NonNullable<typeof doc>["layers"] }).dragBase!;
+      const total = doc!.project!.durationInFrames;
+      const result = rippleTrimEnd(base, "a", end, total);
+      studio.commitLayers(result.layers, base, total + result.delta);
+    },
     rebuilt: () => FakeHelper.current.changed(),
+    open: studio.openProject,
+    slug: () => doc?.slug,
+    /** A drag on the timeline: it keeps the layers it started from until the drop. */
+    dragStart: () => { Object.assign(window, { dragBase: doc!.layers }); },
+    dragTo: (id: string, from: number) => studio.previewLayers(moveClip((window as never as { dragBase: never }).dragBase, id, from)),
+    dragCancel: () => studio.previewLayers((window as never as { dragBase: never }).dragBase),
+    drop: (id: string, from: number) => {
+      const base = (window as never as { dragBase: never }).dragBase;
+      studio.commitLayers(moveClip(base, id, from), base);
+    },
     undo: studio.undo,
     redo: studio.redo,
     trim: (end: number) => {

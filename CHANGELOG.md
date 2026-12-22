@@ -22,7 +22,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Space on a focused checkbox or switch, and the arrow keys on a focused slider, no longer also move the player.
 - Trimming a scene, and undoing it, no longer leaves the timeline showing the old clips with the new video length.
 - Trimming a background that plays behind several scenes, or an overlay on one, changes only that clip instead of
-  pulling later scenes on top of earlier ones.
+  pulling later scenes on top of earlier ones. If you did want the rest to move, one click does that too.
+- Dragging a clip while an agent edits the timeline no longer overwrites the agent's change.
+- Trimming a clip while another project is opening no longer leaves the first project with the wrong length.
 - A trim that can't be saved, or that an agent's edit replaces, no longer leaves the video cut short.
 
 ## [0.2.36] - 2026-12-21

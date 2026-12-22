@@ -63,6 +63,57 @@ test("clips and video length stay together while a trim is being saved", { skip:
     await wait(1200);
     const { shown, saved } = await page.evaluate("window.state()");
     assert.equal(shown, saved, "trim during a reload");
+
+    // The agent moves the last clip during a drag of another one: both changes stay.
+    await page.evaluate("window.disk.slow = 0; window.agentEdit(200)");
+    await wait(400);
+    const [, , , , length] = (await page.evaluate("window.state()")).shown.split(" ");
+    await page.evaluate("window.dragStart()");
+    await page.evaluate("window.dragTo('b', 70); window.agentEdit(210)");
+    await wait(150);
+    await page.evaluate("window.dragTo('b', 75)");
+    await wait(50);
+    await page.evaluate("window.drop('b', 80)");
+    await expect(`0 80 210 / ${length}`, "drag during an agent edit");
+    // The same clip: the agent's version stays.
+    await page.evaluate("window.dragStart()");
+    await page.evaluate("window.dragTo('c', 250); window.agentEdit(220)");
+    await wait(150);
+    await page.evaluate("window.drop('c', 260)");
+    await expect(`0 80 220 / ${length}`, "drag of the clip the agent moved");
+    // A cancelled drag shows the agent's version, not the one it started from.
+    await page.evaluate("window.dragStart()");
+    await page.evaluate("window.dragTo('b', 90); window.agentEdit(230)");
+    await wait(150);
+    await page.evaluate("window.dragCancel()");
+    await expect(`0 80 230 / ${length}`, "cancelled drag");
+
+    // The same timeline written again doesn't get in the way of a trim (the first clip ends at 50).
+    await page.evaluate("window.dragStart(); window.rewrite()");
+    await wait(150);
+    await page.evaluate("window.dropTrim(90)");
+    await expect(`0 120 270 / ${Number(length) + 40}`, "trim during a rewrite");
+    await page.evaluate("window.undo()");
+    await expect(`0 80 230 / ${length}`, "undo of that trim");
+
+    // A trim made while another project opens is saved with its length, and stays in its project.
+    await page.evaluate("window.disk.slow = 200; void window.open('other')");
+    await wait(100);
+    await page.evaluate("window.trim(95)");
+    await wait(900);
+    assert.equal(await page.evaluate("window.slug()"), "other");
+    const { shown: opened, saved: left } = await page.evaluate("window.state()");
+    assert.equal(opened, "0 100 200 / 300");
+    const [, , third, , total] = left.split(" ");
+    assert.equal(Number(third) - 230, Number(total) - Number(length), "clips and length moved together");
+    assert.notEqual(total, length);
+
+    // A drag held while the project changes doesn't touch the new one.
+    await page.evaluate("window.disk.slow = 0; window.dragStart()");
+    await page.evaluate("window.open('film')");
+    await wait(200);
+    await page.evaluate("window.drop('b', 5)");
+    await expect(left, "drag from another project");
   } finally {
     await chrome.close();
     server.closeAllConnections();

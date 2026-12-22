@@ -264,11 +264,47 @@ export function isRippleTrack(kind: TrackKind) {
 /** Clips that only stretch (never media with a fixed length): full-length backgrounds, captions, text. */
 const STRETCHABLE: TrackKind[] = ["scene", "text", "captions", "image"];
 
+/** A pause this short between two scenes still counts as one following the other (frames). */
+const SHORT_GAP = 15;
+
+/**
+ * Does this scene clip only accompany the scenes of another track (a background behind several of
+ * them, or an overlay on one)? Then its end isn't a cut in the film, and moving what follows would
+ * put later scenes on top of the ones that stay.
+ */
+function accompaniesScenes(layers: StudioLayers, trackIndex: number, clip: StudioClip) {
+  const end = clipEnd(clip);
+  const own: StudioClip[] = layers.tracks[trackIndex].clips;
+  const nextFollows = own.some((other) => other.from > clip.from && other.from <= end + SHORT_GAP && clipEnd(other) > end);
+  return layers.tracks.some((track, index) => {
+    if (index === trackIndex || !isRippleTrack(track.kind)) return false;
+    const clips: StudioClip[] = track.clips;
+    // Several scenes in front of it (upper tracks come first) fill its whole length (sparse titles or transitions over a scene don't).
+    const during = clips.filter((other) => other.from < end && clipEnd(other) > clip.from);
+    const covered = during.reduce(
+      (sum, other) => sum + Math.min(end, clipEnd(other)) - Math.max(clip.from, other.from),
+      0,
+    );
+    if (trackIndex > index && during.length > 1 && covered >= clip.duration * 0.9) return true;
+    // It ends inside (or together with) a scene that started before it, and nothing on its own
+    // track takes over there.
+    return (
+      !nextFollows &&
+      during.some(
+        (other) =>
+          (clipEnd(other) > end || (clipEnd(other) === end && other.from <= clip.from)) &&
+          clips.some((later) => later.from >= end && later !== other),
+      )
+    );
+  });
+}
+
 /**
  * Ripple trim: move a clip's end to `frame` and shift everything that starts at or after its old
  * end, on every track (plus markers), by the same amount, so voiceover and sound effects stay with
  * their scenes. Clips that span the cut and run to the end of the video (a background, captions)
- * stretch with it. Returns the change in length so the caller can resize the project.
+ * stretch with it. A background or overlay that accompanies other scenes is only trimmed.
+ * Returns the change in length so the caller can resize the project.
  */
 export function rippleTrimEnd(
   layers: StudioLayers,
@@ -283,6 +319,8 @@ export function rippleTrimEnd(
   const delta = newEnd - oldEnd;
   if (delta === 0) return { layers, delta: 0 };
   const trimmed = trimClip(layers, clipId, "end", newEnd);
+  if (accompaniesScenes(layers, location.trackIndex, location.clip))
+    return { layers: trimmed, delta: Math.max(0, newEnd - Math.max(oldEnd, projectEnd)) };
   const reachesEnd = (clip: StudioClip) => clipEnd(clip) >= projectEnd - 1;
   const tracks = trimmed.tracks.map((track) =>
     mapClips(track, (clips) =>

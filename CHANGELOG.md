@@ -20,6 +20,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   checkbox in the studio shares one look and one focus ring.
 - Moving a slider with the arrow keys no longer leaves the old value showing after an undo.
 - Space on a focused checkbox or switch, and the arrow keys on a focused slider, no longer also move the player.
+- Trimming a scene, and undoing it, no longer leaves the timeline showing the old clips with the new video length.
+- Trimming a background that plays behind several scenes, or an overlay on one, changes only that clip instead of
+  pulling later scenes on top of earlier ones.
+- A trim that can't be saved, or that an agent's edit replaces, no longer leaves the video cut short.
 
 ## [0.2.36] - 2026-12-21
 

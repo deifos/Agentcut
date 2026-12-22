@@ -86,11 +86,19 @@ function normalizeLayers(raw: unknown): StudioLayers {
   };
 }
 
+/**
+ * The document after the helper sent `payload`. When layers.json itself didn't change, the layers on
+ * screen stay: they can hold an edit that is still on its way to disk (a ripple trim saves the
+ * video's length first). `reload` drops them, for an edit that couldn't be saved.
+ */
 function mergePayload(
   previous: StudioDoc | null,
   payload: ProjectPayload & { dir?: string },
+  reload = false,
 ): StudioDoc {
   const sameProject = previous?.slug === payload.slug;
+  const keepLayers =
+    !reload && sameProject && previous.layers && previous.layersHash === payload.layersHash;
   return {
     slug: payload.slug,
     project: payload.projectValid
@@ -98,11 +106,13 @@ function mergePayload(
       : sameProject
         ? previous.project
         : null,
-    layers: payload.layersValid
-      ? normalizeLayers(payload.layers)
-      : sameProject
-        ? previous.layers
-        : null,
+    layers: keepLayers
+      ? previous.layers
+      : payload.layersValid
+        ? normalizeLayers(payload.layers)
+        : sameProject
+          ? previous.layers
+          : null,
     layersHash: payload.layersHash,
     projectHash: payload.projectHash,
     issues: payload.issues,
@@ -261,6 +271,11 @@ export function useStudioController() {
     slug: null,
   });
 
+  /** The video's length before edits whose clips aren't saved yet, to go back to if they never are. */
+  const unsavedLength = useRef<{ slug: string; before: number; after: number } | null>(null);
+  /** Project whose last timeline edit couldn't be saved: the next payload replaces what's on screen. */
+  const refusedRef = useRef<string | null>(null);
+
   // Latest values for socket callbacks and agent tools.
   const latest = useRef({
     doc,
@@ -318,6 +333,66 @@ export function useStudioController() {
     setHistorySize({ past: 0, future: 0 });
   }, []);
 
+  const saveProject = useCallback(async (project: StudioProject) => {
+    const bridge = bridgeRef.current;
+    const current = latest.current.doc;
+    if (!bridge || !current) return;
+    latest.current.doc = { ...current, project };
+    setDoc(latest.current.doc);
+    try {
+      await bridge.request("studio.project.write", {
+        slug: current.slug,
+        project,
+      });
+    } catch (error) {
+      toast.error(
+        `Couldn't save project settings: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      // Don't keep settings the helper refused: they'd fail every later save too.
+      if (error instanceof StudioRequestError && error.code === "invalid" && latest.current.doc?.slug === current.slug) {
+        latest.current.doc = { ...latest.current.doc, project: current.project };
+        setDoc((previous) => (previous && previous.slug === current.slug ? { ...previous, project: current.project } : previous));
+      }
+    }
+  }, []);
+
+  /** Save a video length that goes with a timeline edit (whose clips are saved a moment later). */
+  const saveLength = useCallback(
+    (frames: number) => {
+      const current = latest.current.doc;
+      if (!current?.project || current.project.durationInFrames === frames) return;
+      const { slug, project } = current;
+      const before =
+        unsavedLength.current?.slug === slug ? unsavedLength.current.before : project.durationInFrames;
+      unsavedLength.current = { slug, before, after: frames };
+      void saveProject({ ...project, durationInFrames: frames });
+    },
+    [saveProject],
+  );
+
+  /** The unsaved clips are gone: put back the length they came with, unless it changed since. */
+  const revertLength = useCallback(() => {
+    const length = unsavedLength.current;
+    const current = latest.current.doc;
+    unsavedLength.current = null;
+    if (!length || !current?.project || current.slug !== length.slug) return;
+    if (current.project.durationInFrames !== length.after || length.before === length.after) return;
+    void saveProject({ ...current.project, durationInFrames: length.before });
+  }, [saveProject]);
+
+  /** Show what the helper sent, keeping an edit that is still on its way to disk. */
+  const receive = useCallback(
+    (payload: ProjectPayload & { dir?: string }) => {
+      const refused = refusedRef.current === payload.slug;
+      if (refused) refusedRef.current = null;
+      latest.current.doc = mergePayload(latest.current.doc, payload, refused);
+      setDoc(latest.current.doc);
+      if (refused) revertLength();
+      return latest.current.doc;
+    },
+    [revertLength],
+  );
+
   const flushWrite = useCallback(() => {
     const bridge = bridgeRef.current;
     const task = writeChain.current.then(async () => {
@@ -340,6 +415,8 @@ export function useStudioController() {
           layers,
           baseHash: current.layersHash,
         });
+        refusedRef.current = null;
+        if (!pending.layers) unsavedLength.current = null;
         if (latest.current.doc?.slug === slug) {
           latest.current.doc = {
             ...latest.current.doc,
@@ -370,15 +447,18 @@ export function useStudioController() {
         // later save too, whatever it changes. Go back to what's on disk.
         if (code === "invalid") resetHistory();
         if (code === "conflict" || code === "invalid") {
+          refusedRef.current = slug;
           try {
             const fresh = await bridge.request<OpenProjectResult>(
               "studio.project.open",
               { slug },
             );
             if (latest.current.doc?.slug === slug) {
-              pending.layers = null;
-              latest.current.doc = mergePayload(latest.current.doc, fresh);
-              setDoc(latest.current.doc);
+              // Unless a change on disk already replaced the edit: what's queued now is newer.
+              if (refusedRef.current === slug) pending.layers = null;
+              // The clips did arrive, only the answer got lost: their length stays.
+              if (JSON.stringify(fresh.layers) === JSON.stringify(layers)) unsavedLength.current = null;
+              receive(fresh);
             }
           } catch {}
         } else if (!pending.layers) {
@@ -391,7 +471,7 @@ export function useStudioController() {
     });
     writeChain.current = task;
     return task;
-  }, [resetHistory]);
+  }, [receive, resetHistory]);
 
   /** Let agent tools waiting for `slug` go on (error = null) or fail. */
   const settlePreviewWaits = useCallback(
@@ -426,7 +506,7 @@ export function useStudioController() {
         );
         if (seq !== openSeq.current) return;
         const isNewProject = latest.current.doc?.slug !== slug;
-        setDoc((previous) => mergePayload(previous, result));
+        receive(result);
         setBundle(result.bundle);
         setAssets(result.assets);
         setChat(result.chat);
@@ -440,7 +520,6 @@ export function useStudioController() {
           frameStore.set(0);
         }
         writeLastProject(slug);
-        latest.current.doc = mergePayload(latest.current.doc, result);
         await loadBundle(slug, result.bundle);
         if (seq === openSeq.current) settlePreviewWaits(slug, null);
         void bridge
@@ -458,7 +537,7 @@ export function useStudioController() {
         if (seq === openSeq.current) setOpening(false);
       }
     },
-    [flushWrite, frameStore, loadBundle, resetHistory, settlePreviewWaits],
+    [flushWrite, frameStore, loadBundle, receive, resetHistory, settlePreviewWaits],
   );
 
   /**
@@ -519,12 +598,10 @@ export function useStudioController() {
     // The user opened another project while this one was building: don't switch back.
     if (seq !== openSeq.current || latest.current.doc?.slug !== current.slug)
       return;
-    const next = mergePayload(latest.current.doc, result);
-    latest.current.doc = next;
-    setDoc(next);
+    receive(result);
     setBundle(result.bundle);
     await loadBundle(current.slug, result.bundle);
-  }, [flushWrite, loadBundle]);
+  }, [flushWrite, loadBundle, receive]);
 
   const createProject = useCallback(
     async (name: string, options: { vertical?: boolean; folderDate?: string } = {}) => {
@@ -632,28 +709,6 @@ export function useStudioController() {
   }, []);
 
   /** Save layers as one undo step. `base` = the layers before the gesture. */
-  const saveProject = useCallback(async (project: StudioProject) => {
-    const bridge = bridgeRef.current;
-    const current = latest.current.doc;
-    if (!bridge || !current) return;
-    setDoc({ ...current, project });
-    try {
-      await bridge.request("studio.project.write", {
-        slug: current.slug,
-        project,
-      });
-    } catch (error) {
-      toast.error(
-        `Couldn't save project settings: ${error instanceof Error ? error.message : String(error)}`,
-      );
-      // Don't keep settings the helper refused: they'd fail every later save too.
-      if (error instanceof StudioRequestError && error.code === "invalid" && latest.current.doc?.slug === current.slug) {
-        latest.current.doc = { ...latest.current.doc, project: current.project };
-        setDoc((previous) => (previous && previous.slug === current.slug ? { ...previous, project: current.project } : previous));
-      }
-    }
-  }, []);
-
   const commitLayers = useCallback(
     (layers: StudioLayers, base?: StudioLayers, durationInFrames?: number) => {
       const current = latest.current.doc;
@@ -667,33 +722,26 @@ export function useStudioController() {
       ) {
         durationsRef.current.set(before, current.project.durationInFrames);
         durationsRef.current.set(layers, durationInFrames);
-        void saveProject({ ...current.project, durationInFrames });
+        saveLength(durationInFrames);
       }
       const history = undoRef.current;
       history.past = [...history.past, before].slice(-UNDO_LIMIT);
       history.future = [];
       setHistorySize({ past: history.past.length, future: 0 });
       setDoc((previous) => (previous ? { ...previous, layers } : previous));
-      latest.current.doc = { ...current, layers };
+      latest.current.doc = { ...(latest.current.doc ?? current), layers };
       scheduleWrite(current.slug, layers);
     },
-    [scheduleWrite, saveProject],
+    [scheduleWrite, saveLength],
   );
 
   /** After undo/redo: if that state came with its own project length, put it back. */
   const restoreDuration = useCallback(
     (layers: StudioLayers) => {
       const duration = durationsRef.current.get(layers);
-      const project = latest.current.doc?.project;
-      if (
-        duration === undefined ||
-        !project ||
-        project.durationInFrames === duration
-      )
-        return;
-      void saveProject({ ...project, durationInFrames: duration });
+      if (duration !== undefined) saveLength(duration);
     },
-    [saveProject],
+    [saveLength],
   );
 
   const undo = useCallback(() => {
@@ -908,7 +956,8 @@ export function useStudioController() {
         if (!current || payload.slug !== current.slug) return;
         if (
           payload.layersHash === current.layersHash &&
-          payload.projectHash === current.projectHash
+          payload.projectHash === current.projectHash &&
+          refusedRef.current !== payload.slug
         ) {
           setDoc((previous) =>
             previous
@@ -921,17 +970,18 @@ export function useStudioController() {
         if (
           pending.layers &&
           pending.slug === payload.slug &&
-          payload.layersHash !== current.layersHash
+          (payload.layersHash !== current.layersHash || refusedRef.current === payload.slug)
         ) {
           // Someone else (the agent) wrote layers.json while a hand edit was queued: disk wins.
           if (pending.timer) clearTimeout(pending.timer);
           pending.timer = null;
           pending.layers = null;
+          refusedRef.current = payload.slug;
           toast.message(
             "The agent updated the timeline; your last unsaved change was replaced.",
           );
         }
-        const next = mergePayload(current, payload);
+        const next = receive(payload);
         // Flash clips that just appeared or changed (the agent's edits).
         if (current.layers && next.layers && next.layers !== current.layers) {
           const before = new Map<string, string>();
@@ -953,8 +1003,6 @@ export function useStudioController() {
             );
           }
         }
-        latest.current.doc = next;
-        setDoc(next);
       }),
       bridge.on("studio.bundle", (data) => {
         const summary = data as BundleSummary;
@@ -1027,7 +1075,7 @@ export function useStudioController() {
         if (bridgeRef.current === bridge) bridgeRef.current = null;
       });
     };
-  }, [flushWrite, frameStore, loadBundle, openProject, refreshAssets]);
+  }, [flushWrite, frameStore, loadBundle, openProject, receive, refreshAssets]);
 
   // On connect: load info, then the last project.
   useEffect(() => {

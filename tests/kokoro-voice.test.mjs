@@ -82,6 +82,21 @@ test("generic voice uses Kokoro with and without paid keys; explicit paid select
     });
     assert.equal(r.provider, "openai");
     assert.equal(r.voice, "cedar");
+    const two = await generateVoice(paths, slug, { text: "Two takes.", takes: 2 });
+    assert.equal(two.takes.length, 2);
+    assert.notEqual(two.takes[0].path, two.takes[1].path);
+    for (const take of two.takes)
+      assert.ok(existsSync(join(paths.projects, slug, take.path)));
+    // A provider that was removed is refused, never swapped for another one.
+    writeFileSync(
+      process.env.AGENTCUT_KEYS,
+      JSON.stringify({ version: 1, defaultProvider: "ming", keys: { openai: { key: "fake-test-key" } } }),
+    );
+    assert.equal(voiceSettings().defaultProvider, "kokoro");
+    await assert.rejects(
+      generateVoice(paths, slug, { text: "Hello.", provider: "ming" }),
+      /Unknown voice-over provider/,
+    );
     VOICE_ADAPTERS.kokoro.synthesize = async () => {
       throw Error("offline local setup");
     };
@@ -93,6 +108,8 @@ test("generic voice uses Kokoro with and without paid keys; explicit paid select
       ["kokoro", "af_heart"],
       ["kokoro", "af_heart"],
       ["openai", "cedar"],
+      ["kokoro", "af_heart"],
+      ["kokoro", "af_heart"],
     ]);
   } finally {
     VOICE_ADAPTERS.kokoro.synthesize = local;

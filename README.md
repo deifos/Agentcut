@@ -86,8 +86,8 @@ talking-head videos, and you can save your own (see below).
 
 ## Sound and media
 
-- **Voice-over** uses free local Kokoro by default, with 28 English voices. Optional local Ming voices run
-  on CPU or NVIDIA GPUs. ElevenLabs, Gemini, OpenAI and xAI run only when you select one and add your key.
+- **Voice-over** uses free local Kokoro by default, with 28 English voices. ElevenLabs,
+  Gemini, OpenAI and xAI run only when you select one and add your key.
   Manage voices in the **Voices** tab of Assets. See [local voice setup and limits](docs/local-voice.md).
 - **Transcription** uses local Whisper, or AssemblyAI with your key, for captions and filler-word removal.
 - **Sound effects**: 276 effects ship with Agentcut, searchable by the agent and on the

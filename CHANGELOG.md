@@ -13,6 +13,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Removed
+
+- The optional Ming 0.5B voices, their setup and the `--setup-ming` command: the install was several GB and slow without
+  a GPU. Voice-overs you already made keep working. Kokoro stays the free local voice. If you installed Ming, you can
+  delete its folder to free the space; `~/.agentcut/ming-location.json` says where it is.
+
 ### Fixed
 
 - The agent and model picker scrolls with the studio's own slim scrollbar, and long thinking levels are no longer cut off.

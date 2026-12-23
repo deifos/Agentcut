@@ -5,7 +5,7 @@
 // never shown again (the field is masked, so it's safe on a stream or screen share).
 import { confirmDestructive } from "@/components/studio/ConfirmHost";
 import { TooltipHint } from "@/components/ui/tooltip";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Check,
   ExternalLink,
@@ -80,6 +80,8 @@ interface GenerateResult {
 const SAMPLE_TEXT =
   "Hi! This is how I'll sound in your video. Let's make something great.";
 
+const RETIRED_PROVIDERS = new Set<string>(["ming"]);
+
 export function VoicesDialog({
   open,
   onOpenChange,
@@ -94,7 +96,16 @@ export function VoicesDialog({
   onGenerated(): void;
 }) {
   const agentName = useAgentName();
-  const [settings, setSettings] = useState<VoiceSettings | null>(null);
+  const [reported, setSettings] = useState<VoiceSettings | null>(null);
+  // Helpers up to 0.2.36 still report voices the studio no longer offers.
+  const settings = useMemo(
+    () =>
+      reported && {
+        ...reported,
+        providers: reported.providers.filter((p) => !RETIRED_PROVIDERS.has(p.id)),
+      },
+    [reported],
+  );
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState<ProviderId>("elevenlabs");
   const [key, setKey] = useState("");
@@ -288,15 +299,6 @@ export function VoicesDialog({
                 </section>
 
 
-              {settings.providers.some(p => p.id === "ming") ? (
-                <section className="space-y-1 rounded-lg border p-3 text-xs">
-                  <p className="font-semibold">Ming 0.5B: local voices</p>
-                  <p>{settings.providers.find(p => p.id === "ming")?.configured ? "Ready. Select Ming under Try a voice." : "Install with agentcut --setup-ming --ming-dir followed by your model folder, then reopen this window."}</p>
-                  <p>CPU or compatible NVIDIA GPU. CPU is slower and needs about 9 GB free RAM. About 3 GB of model files, plus runtime packages. MIT license permits commercial use.</p>
-                  <p>Choose Emma, George or Charlotte, or select a description mode for voice and delivery instructions. Write numbers as spoken words.</p>
-                </section>
-              ) : null}
-
               <VoiceSamples
                 initialProvider={settings.defaultProvider ?? adding}
               />
@@ -464,8 +466,7 @@ function TryVoice({
     }
   };
 
-  const mingDescription = provider.id === "ming" && (voice === "freeform" || voice === "voice_design");
-  const supportsStyle = provider.id === "gemini" || provider.id === "openai" || mingDescription;
+  const supportsStyle = provider.id === "gemini" || provider.id === "openai";
 
   return (
     <section className="space-y-2 rounded-lg border border-border/70 p-3">
@@ -539,7 +540,7 @@ function TryVoice({
           value={style}
           onChange={(event) => setStyle(event.target.value)}
           aria-label="Voice style"
-          placeholder={mingDescription ? "Required: describe the voice and delivery" : "Style (optional): warm, upbeat launch announcer, quick pace"}
+          placeholder="Style (optional): warm, upbeat launch announcer, quick pace"
         />
       ) : (
         <p className="text-[11px] text-muted-foreground">
@@ -552,7 +553,7 @@ function TryVoice({
           size="sm"
           onClick={() => void generate()}
           disabled={
-            busy || !text.trim() || (mingDescription && !style.trim()) || (!voice && provider.id === "elevenlabs")
+            busy || !text.trim() || (!voice && provider.id === "elevenlabs")
           }
         >
           {busy ? <Spinner /> : <Mic />} {busy ? "Generating…" : "Generate"}

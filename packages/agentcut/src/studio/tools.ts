@@ -554,22 +554,22 @@ export function registerStudioTools(server: McpServer) {
   defineTool(
     server,
     "agentcut_voice_options",
-    "Voices you can generate with: free local Kokoro (the default), optional local Ming, and configured paid providers with their models and voices (language, accent, gender labels, sample paths, suggested uses). Pass provider: \"elevenlabs\" for that account's voice ids. Call before generating a voice-over; never ask for API keys.",
-    { provider: z.enum(["kokoro", "ming", "elevenlabs", "gemini", "openai", "xai"]).optional() },
+    "Voices you can generate with: free local Kokoro (the default) and configured paid providers with their models and voices (language, accent, gender labels, sample paths, suggested uses). Pass provider: \"elevenlabs\" for that account's voice ids. Call before generating a voice-over; never ask for API keys.",
+    { provider: z.enum(["kokoro", "elevenlabs", "gemini", "openai", "xai"]).optional() },
     async (args) => callEditor("studio.local.voice_options", args, { timeoutMs: MINUTE }),
   );
 
   defineTool(
     server,
     "agentcut_generate_voice",
-    "Generate a voice-over into assets/voice/ (never overwrites); returns each take's path and length. Use free local Kokoro (English) unless the user explicitly chose Ming or a paid provider; never fall back to paid silently. Call agentcut_voice_options first, spell out numbers, and check the words with agentcut_transcribe before using a take. See references/sound.md.",
+    "Generate a voice-over into assets/voice/ (never overwrites); returns each take's path and length. Use free local Kokoro (English) unless the user explicitly chose a paid provider; never fall back to paid silently. Call agentcut_voice_options first, spell out numbers, and check the words with agentcut_transcribe before using a take. See references/sound.md.",
     {
       project,
       text: z.string().min(1).describe("Exactly the words to speak. No stage directions (use style)."),
-      provider: z.enum(["kokoro", "ming", "elevenlabs", "gemini", "openai", "xai"]).optional(),
+      provider: z.enum(["kokoro", "elevenlabs", "gemini", "openai", "xai"]).optional(),
       model: z.string().optional().describe('e.g. "gemini-3.8-flash-tts", "eleven_v3", "gpt-4o-mini-tts".'),
       voice: z.string().optional().describe('Voice name/id, e.g. "Puck" (Gemini), "marin" (OpenAI), "eve" (Grok), an ElevenLabs voice id.'),
-      style: z.string().optional().describe("Delivery notes (tone, pace, pronunciation). Gemini, OpenAI, and Ming freeform/voice_design modes only. Ming named voices cannot combine with style."),
+      style: z.string().optional().describe("Delivery notes (tone, pace, pronunciation). Gemini and OpenAI only."),
       language: z.string().optional().describe('Language code, e.g. "en", "es".'),
       purpose: z.enum(["tutorial", "walkthrough", "demo", "launch", "sales"]).optional().describe("Kokoro editorial voice default; explicit voice and constraints take priority."),
       gender: z.enum(["female", "male"]).optional().describe("Honor the user's requested catalog voice label."),

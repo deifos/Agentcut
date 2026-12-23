@@ -103,6 +103,7 @@ test(
       await voice.evaluate(
         `(async()=>{while(!document.querySelector('button[aria-label="Play Heart sample"]'))await new Promise(r=>setTimeout(r,30));window.played=[];window.paused=0;window.Audio=class {constructor(src){this.src=new URL(src,location).href}play(){window.played.push(this.src);return Promise.resolve()}pause(){window.paused++}};})()`,
       );
+      assert.equal(await voice.evaluate(`/Ming/.test(document.body.textContent)`), false);
       await voice.evaluate(
         `document.querySelector('button[aria-label="Play Heart sample"]').click()`,
       );
@@ -131,6 +132,7 @@ test(
         `[...document.querySelectorAll('button[aria-label="Provider"]')].at(-1).click()`,
       );
       await voice.evaluate("new Promise(r=>setTimeout(r,50))");
+      assert.equal(await voice.evaluate(`[...document.querySelectorAll('[role="option"]')].some(e=>/Ming/.test(e.textContent))`), false);
       await voice.evaluate(
         `[...document.querySelectorAll('[role="option"]')].find(e=>e.textContent.trim()==='OpenAI').click()`,
       );
@@ -145,72 +147,38 @@ test(
         ),
         ["kokoro", "openai"],
       );
-      await voice.evaluate(`[...document.querySelectorAll('button[aria-label="Provider"]')].at(-1).click()`);
-      await voice.evaluate("new Promise(r=>setTimeout(r,50))");
-      await voice.evaluate(`[...document.querySelectorAll('[role="option"]')].find(e=>e.textContent.trim()==='Ming 0.5B (local GPU)').click()`);
-      await voice.evaluate("new Promise(r=>setTimeout(r,100))");
-      assert.equal(await voice.evaluate(`!!document.querySelector('input[aria-label="Voice style"]')`), false);
-      await voice.evaluate(`document.querySelector('button[aria-label="Voice"]').click()`);
-      await voice.evaluate("new Promise(r=>setTimeout(r,50))");
-      await voice.evaluate(`[...document.querySelectorAll('[role="option"]')].find(e=>e.textContent.trim()==='Describe voice and delivery').click()`);
-      await voice.evaluate("new Promise(r=>setTimeout(r,100))");
-      assert.equal(await voice.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Generate').disabled`), true);
-      await voice.evaluate(`(()=>{const field=document.querySelector('input[aria-label="Voice style"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,'A joyful narrator.');field.dispatchEvent(new Event('input',{bubbles:true}));})()`);
-      await voice.evaluate("new Promise(r=>setTimeout(r,50))");
-      await voice.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Generate').click()`);
-      await voice.evaluate("new Promise(r=>setTimeout(r,100))");
-      const mingCall = await voice.evaluate(`window.calls.filter(c=>c.method==='studio.voice.generate').at(-1)`);
-      assert.equal(mingCall.provider, 'ming');
-      assert.equal(mingCall.voice, 'freeform');
-      assert.equal(mingCall.style, 'A joyful narrator.');
-      for (const mode of ['uninstalled', 'disconnected']) {
-        const cold = await chrome.open(`http://127.0.0.1:${server.address().port}/?local&${mode}`);
+      {
+        const cold = await chrome.open(`http://127.0.0.1:${server.address().port}/?local&disconnected`);
         await cold.evaluate(`(async()=>{const deadline=Date.now()+5000;while(![...document.querySelectorAll('[role="tab"]')].find(t=>t.textContent.trim()==='Voices')){if(Date.now()>deadline)throw new Error('Missing voices tab');await new Promise(r=>setTimeout(r,30));}[...document.querySelectorAll('[role="tab"]')].find(t=>t.textContent.trim()==='Voices').dispatchEvent(new MouseEvent('mousedown',{bubbles:true,button:0}));})()`);
         await cold.evaluate("new Promise(r=>setTimeout(r,150))");
-        assert.equal(await cold.evaluate(`document.querySelector('[aria-label="Play Emma (American) (ming) sample"]').disabled`), false);
-        assert.equal(await cold.evaluate(`document.querySelector('[aria-label="Use Emma (American) (ming) voice"]').disabled`), true);
-        assert.equal(await cold.evaluate(`window.calls.some(c=>c.method==='studio.voice.preview'||c.method==='studio.voice.installMing')`), false);
-        if (mode === 'uninstalled') {
-          await cold.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent==='Set up Ming').click()`);
-          await cold.evaluate("new Promise(r=>setTimeout(r,80))");
-          assert.equal(await cold.evaluate(`document.querySelector('[role="dialog"]').textContent.includes('20 GB')`), true);
-          assert.equal(await cold.evaluate(`window.calls.some(c=>c.method==='studio.voice.installMing')`), false);
-          await cold.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent==='Download and install').click()`);
-          await cold.evaluate("new Promise(r=>setTimeout(r,80))");
-          const install = await cold.evaluate(`window.calls.find(c=>c.method==='studio.voice.installMing')`);
-          assert.equal(install.confirm, true);
-          assert.equal(install.device, 'cpu');
-          assert.equal(install.directory, 'E:/voice-models/ming');
-        }
+        assert.equal(await cold.evaluate(`document.querySelector('[aria-label="Play Heart (kokoro) sample"]').disabled`), false);
+        assert.equal(await cold.evaluate(`document.querySelector('[aria-label="Use Heart (kokoro) voice"]').disabled`), true);
       }
       const localPage = await chrome.open(`http://127.0.0.1:${server.address().port}/?local`, { onConsole: (type, message) => { if (type === "exception" || type === "error") console.error(message); } });
       await localPage.evaluate(`(async()=>{const deadline=Date.now()+5000;while(![...document.querySelectorAll('[role="tab"]')].find(t=>t.textContent.trim()==='Voices')){if(Date.now()>deadline)throw new Error(document.body.innerText);await new Promise(r=>setTimeout(r,30));}[...document.querySelectorAll('[role="tab"]')].find(t=>t.textContent.trim()==='Voices').dispatchEvent(new MouseEvent('mousedown',{bubbles:true,button:0}));})()`);
-      await localPage.evaluate(`(async()=>{const deadline=Date.now()+5000;while(!document.querySelector('[aria-label="Use Emma (American) (ming) voice"]')){if(Date.now()>deadline)throw new Error(document.body.innerText);await new Promise(r=>setTimeout(r,30));}window.played=[];window.Audio=class {constructor(src){this.src=src;window.lastSampleAudio=this}play(){window.played.push(this.src);return Promise.resolve()}pause(){}};})()`);
+      await localPage.evaluate(`(async()=>{const deadline=Date.now()+5000;while(!document.querySelector('[aria-label="Use Heart (kokoro) voice"]')){if(Date.now()>deadline)throw new Error(document.body.innerText);await new Promise(r=>setTimeout(r,30));}window.played=[];window.Audio=class {constructor(src){this.src=src;window.lastSampleAudio=this}play(){window.played.push(this.src);return Promise.resolve()}pause(){}};})()`);
       assert.equal(await localPage.evaluate(`document.body.textContent.includes('OpenAI')`), false);
-      await localPage.evaluate(`document.querySelector('[aria-label="Play Emma (American) (ming) sample"]').click()`);
+      await localPage.evaluate(`document.querySelector('[aria-label="Play Heart (kokoro) sample"]').click()`);
       await localPage.evaluate("new Promise(r=>setTimeout(r,100))");
       assert.equal(await localPage.evaluate(`window.calls.filter(c=>c.method==='studio.voice.generate').length`), 0);
-      assert.equal(await localPage.evaluate(`window.calls.filter(c=>c.method==='studio.voice.preview').length`), 0);
       await localPage.evaluate(`window.lastSampleAudio.onerror()`);
-      assert.equal(await localPage.evaluate(`window.played.at(-1)`), '/voice-samples/ming/US_Emma.wav');
+      assert.equal(await localPage.evaluate(`window.played.at(-1)`), '/voice-samples/kokoro/af_heart.wav');
 
-      await localPage.evaluate(`document.querySelector('[aria-label="Stop Emma (American) (ming) sample"]').click()`);
+      await localPage.evaluate(`document.querySelector('[aria-label="Stop Heart (kokoro) sample"]').click()`);
       await localPage.evaluate("new Promise(r=>setTimeout(r,50))");
-      await localPage.evaluate(`document.querySelector('[aria-label="Play Emma (American) (ming) sample"]').click()`);
+      await localPage.evaluate(`document.querySelector('[aria-label="Play Heart (kokoro) sample"]').click()`);
       await localPage.evaluate("new Promise(r=>setTimeout(r,50))");
-      assert.equal(await localPage.evaluate(`window.calls.filter(c=>c.method==='studio.voice.preview').length`), 0);
-      assert.equal(await localPage.evaluate(`document.querySelector('[aria-label="Play Describe voice and delivery (ming) sample"]').disabled`), true);
-      await localPage.evaluate(`document.querySelector('[aria-label="Use Emma (American) (ming) voice"]').click()`);
+      await localPage.evaluate(`document.querySelector('[aria-label="Use Heart (kokoro) voice"]').click()`);
       await localPage.evaluate("new Promise(r=>setTimeout(r,80))");
       await localPage.evaluate(`(()=>{const f=document.querySelector('[aria-label="Voice-over script"]');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(f,'Welcome to this video.');f.dispatchEvent(new Event('input',{bubbles:true}));})()`);
       await localPage.evaluate("new Promise(r=>setTimeout(r,50))");
       await localPage.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Create voice-over').click()`);
       await localPage.evaluate("new Promise(r=>setTimeout(r,80))");
       const creation = await localPage.evaluate(`window.calls.find(c=>c.method==='studio.voice.generate')`);
-      assert.equal(creation.provider, 'ming');
-      assert.equal(creation.voice, 'US_Emma');
+      assert.equal(creation.provider, 'kokoro');
+      assert.equal(creation.voice, 'af_heart');
       assert.equal(creation.text, 'Welcome to this video.');
-      assert.equal(await localPage.evaluate(`window.played.some(url=>url==='https://files.screenslick.com/studio/voice-samples/ming/US_Emma.wav')`), true);
+      assert.equal(await localPage.evaluate(`window.played.some(url=>url==='https://files.screenslick.com/studio/voice-samples/kokoro/af_heart.wav')`), true);
 
       assert.equal(await localPage.evaluate(`document.documentElement.scrollWidth <= innerWidth`), true);
       await localPage.evaluate("new Promise(r=>setTimeout(r,300))");

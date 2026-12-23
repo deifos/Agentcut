@@ -34,26 +34,23 @@ const paid = {
   source: "saved",
   defaultVoice: "cedar",
 };
-const ming = {
-  ...local, id: "ming", name: "Ming 0.5B (local GPU)", defaultVoice: "US_Emma",
-};
+// Helpers up to 0.2.36 still report this one; the studio must not offer it.
+const retired = { ...local, id: "ming", name: "Ming 0.5B" };
 const calls: Record<string, unknown>[] = [];
 const bridge = {
   request: async (method: string, p: Record<string, unknown>) => {
     calls.push({ method, ...p });
     if (method === "studio.voice.settings")
-      return { providers: [local, paid, { ...ming, configured: !new URLSearchParams(location.search).has("uninstalled") }], defaultProvider: "kokoro", mingDirectory: "E:/voice-models/ming" };
+      return { providers: [local, retired, paid], defaultProvider: "kokoro" };
     if (method === "studio.voice.voices")
       return {
         voices:
           p.provider === "kokoro"
             ? KOKORO_VOICES
-            : p.provider === "ming" ? [{ id: "US_Emma", name: "Emma" }, { id: "freeform", name: "Describe voice and delivery" }] : [{ id: "cedar", name: "Cedar" }],
+            : [{ id: "cedar", name: "Cedar" }],
       };
-    if (method === "studio.voice.installMing") return { installed: true };
     if (method === "studio.voice.generate")
       return { provider: p.provider, voice: p.voice, takes: [{ path: "assets/voice/test.wav", seconds: 2 }] };
-    if (method === "studio.voice.preview") return { url: `data:audio/wav;base64,${p.voice}` };
     return {
       group: "test",
       sources: [],

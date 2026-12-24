@@ -11,6 +11,7 @@ import { studioFileUrl } from "@/lib/studio/bundle";
 import { fileName, formatBytes, formatRenderDuration } from "@/lib/studio/format";
 import type { StudioBridge } from "@/lib/studio/bridge";
 import type { AssetEntry } from "@/lib/studio/types";
+import { RenderPostButton } from "./McpDialog";
 import { SmallerRenderCopy } from "./SmallerRenderCopy";
 
 /** Extras a browser export from this session knows about its file. */
@@ -98,7 +99,10 @@ export function RendersList({
           }
           onReveal={() => actions.reveal(item.path)}
           onOpen={() => actions.open(item.path)}
-          resizeControl={<SmallerRenderCopy slug={slug} path={item.path} getBridge={getBridge} />}
+          resizeControl={<>
+            <SmallerRenderCopy slug={slug} path={item.path} getBridge={getBridge} />
+            <RenderPostButton slug={slug} path={item.path} />
+          </>}
         />
       ))}
       {limit && renders.length > limit ? (

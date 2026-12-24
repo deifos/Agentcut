@@ -5,7 +5,7 @@ import { TooltipHint } from "@/components/ui/tooltip";
 import { IN_DESKTOP_APP, STUDIO_COMMAND } from "@/lib/studio/commands";
 import { pendingReply } from "@/lib/studio/pending-input";
 import { ambiguousVideoType, bareVideoType, creationVideoType, hasEstablishedVideoContext, videoRequest, VIDEO_TYPES, type VideoIntake, type VideoType, type NewVideoRequest } from "@/lib/studio/video-requests";
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useImperativeHandle, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowUp,
   Bot,
@@ -597,6 +597,7 @@ function QueuedBubble({
 }
 
 export interface ChatPanelProps {
+  composer?: React.Ref<{ append(prompt: string): void }>;
   externalUploading?: number;
   simple?: boolean;
   selectedStyle?: { id: string; name: string } | null;
@@ -671,6 +672,7 @@ function WaitingForReply({ question, onCancel, disabled }: { question: string; o
 }
 
 export function ChatPanel({
+  composer,
   chat,
   agent,
   agents,
@@ -742,6 +744,16 @@ export function ChatPanel({
     drafts.set(slug ?? "", value);
     setTextState(value);
   };
+  useImperativeHandle(composer, () => ({
+    append(prompt) {
+      setText(text.trim() ? `${text}\n\n${prompt}` : prompt);
+      requestAnimationFrame(() => {
+        const input = messageInput.current;
+        input?.focus();
+        if (input) input.setSelectionRange(input.value.length, input.value.length);
+      });
+    },
+  }));
   const [attachFrame, setAttachFrame] = useState(false);
   const [sending, setSending] = useState(false);
   const [answeredQuestion, setAnsweredQuestion] = useState<string | null>(null);

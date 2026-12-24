@@ -98,6 +98,8 @@ import {
 import { ConnectScreen } from "@/components/studio/ConnectScreen";
 import { ExportDialog } from "@/components/studio/ExportDialog";
 import { IncomingShareDialog, ShareDialog } from "@/components/studio/ShareDialogs";
+import { McpDialog, McpTools, RolinoButton, RolinoContext } from "./McpDialog";
+import { rendersFrom } from "./RendersList";
 import { PhoneDialog } from "@/components/studio/PhoneDialog";
 import { SHARE_AVAILABLE, shareFromHash } from "@/lib/studio/share";
 import { communityFileUrl, communityStyleFromHash } from "@/lib/community-styles";
@@ -289,6 +291,9 @@ export function StudioApp() {
     [chatSlug],
   );
   const [voicesOpen, setVoicesOpen] = useState(false);
+  const composer = useRef<{ append(prompt: string): void }>(null);
+  const [mcpDialog, setMcpDialog] = useState<{ chat: string; slug: string; path?: string } | "settings" | null>(null);
+  if (mcpDialog && mcpDialog !== "settings" && mcpDialog.chat !== chatSlug) setMcpDialog(null);
   const [rendersOpen, setRendersOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [transcriptionOpen, setTranscriptionOpen] = useState(false);
@@ -306,6 +311,11 @@ export function StudioApp() {
   }
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const [exportOpen, setExportOpen] = useState(false);
+  const postRender = useCallback((slug: string, path: string) => {
+    setRendersOpen(false);
+    setExportOpen(false);
+    setMcpDialog({ chat: chatSlug, slug, path });
+  }, [chatSlug]);
   const [saveStyleOpen, setSaveStyleOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   // Opened from a share link (/s/<id>#<key> forwards to /studio#share=<id>.<key>).
@@ -481,6 +491,7 @@ export function StudioApp() {
       if (isConfirmOpen()) return;
       if (
         ownsKey(event) ||
+        mcpDialog ||
         exportOpen ||
         saveStyleOpen ||
         newProjectOpen ||
@@ -531,6 +542,7 @@ export function StudioApp() {
     doc?.project?.durationInFrames,
     duplicate,
     exportOpen,
+    mcpDialog,
     saveStyleOpen,
     frameStore,
     newProjectOpen,
@@ -788,6 +800,25 @@ export function StudioApp() {
 
   return (
     <StudioAgentContext.Provider value={agent}>
+      <RolinoContext.Provider value={postRender}>
+      {mcpDialog && <McpDialog
+        key={agent?.id}
+        getBridge={studio.getBridge}
+        supported={Boolean(info?.features?.includes("mcp-access"))}
+        project={mcpDialog === "settings" ? undefined : mcpDialog.slug}
+        paths={mcpDialog === "settings" ? [] : mcpDialog.path ? [mcpDialog.path] : rendersFrom(studio.assets).map(item => item.path)}
+        canRender={Boolean(loaded && doc?.project)}
+        rendering={Boolean(exporting)}
+        onClose={() => setMcpDialog(null)}
+        onRender={() => { setMcpDialog(null); setExportOpen(true); }}
+        onDraft={path => {
+          if (mcpDialog === "settings") return;
+          setMcpDialog(null);
+          setChatOpen(true);
+          const file = JSON.stringify(`projects/${mcpDialog.slug}/${path}`);
+          composer.current?.append(`Use Rolino to prepare a social post for the rendered video ${file}. Write a caption that fits the video and the platform. Ask me for any missing details about the account, platform, date, time and time zone. Use Rolino’s approval process before scheduling or publishing.`);
+        }}
+      />}
       <div className={cn("studio-app flex h-dvh min-h-0 flex-col overflow-hidden bg-muted text-foreground", simple && "studio-simple")}>
         <header className="flex shrink-0 flex-wrap items-center gap-2 px-3 py-2">
           <Link
@@ -885,6 +916,7 @@ export function StudioApp() {
                     <ToolMenuItem icon={Video} label="Record video" description="Record a clip with your camera." disabled={readOnly || !doc?.project} onClick={() => { setToolsOpen(false); setRecordOpen(true); }} />
                     <ToolMenuItem icon={Mic} label="Voice-over & music" description="Set up voices and music generation." disabled={status !== "connected"} onClick={() => { setToolsOpen(false); setVoicesOpen(true); }} />
                     <ToolMenuItem icon={Captions} label="Transcription" description="Set up speech-to-text for your videos." disabled={status !== "connected"} onClick={() => { setToolsOpen(false); setTranscriptionOpen(true); }} />
+                    <McpTools disabled={status !== "connected"} onClick={() => { setToolsOpen(false); setMcpDialog("settings"); }} />
                     <PhoneDialog getBridge={studio.getBridge} supported={Boolean(info?.features?.includes("phone-transfer"))} />
                     {SHARE_AVAILABLE ? <ToolMenuItem icon={Share2} label="Share project" description="Send an editable project with a private link." disabled={!doc?.project || status !== "connected"} onClick={() => { setToolsOpen(false); setShareOpen(true); }} /> : null}
                     <div className="flex items-center gap-3 rounded-xl px-3 py-3">
@@ -917,6 +949,7 @@ export function StudioApp() {
                 </ScrollArea>
               </SheetContent>
             </Sheet>
+            <RolinoButton disabled={!doc?.project || status !== "connected"} onClick={() => doc && setMcpDialog({ chat: chatSlug, slug: doc.slug })} />
             <ConnectionBadge
               helperVersion={info?.version ?? null}
               status={status}
@@ -978,6 +1011,7 @@ export function StudioApp() {
               <ChatPanel
                 // Each project keeps its own draft.
                 key={chatSlug}
+                composer={composer}
                 simple={simple}
                 externalUploading={uploadCounts[chatSlug] ?? 0}
                 hasVideo={Boolean(doc?.layers?.tracks.some((track) => track.clips.length > 0))}
@@ -1484,6 +1518,7 @@ export function StudioApp() {
         />
       </div>
       {incomingShareUi}
+      </RolinoContext.Provider>
     </StudioAgentContext.Provider>
   );
 }

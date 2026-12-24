@@ -1,6 +1,19 @@
 import { spawn, spawnSync, type ChildProcess, type SpawnOptions } from "node:child_process";
 
+import { existsSync } from "node:fs";
+import { delimiter, dirname, join } from "node:path";
+import { desktopApp } from "../desktop.js";
+
 const isWindows = process.platform === "win32";
+
+/** The app brings its own Node.js: installs and renders use that one, not an old one on the user's PATH. */
+export function ownNodeEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  return desktopApp ? { ...env, PATH: [dirname(process.execPath), env.PATH].join(delimiter) } : env;
+}
+export function resolveNpm(command: "npm" | "npx") {
+  const ours = desktopApp && join(dirname(process.execPath), isWindows ? `${command}.cmd` : command);
+  return ours && existsSync(ours) ? ours : resolveCommand(command);
+}
 
 /** Resolve a command on PATH (`where` on Windows, `which` elsewhere). */
 export function resolveCommand(command: string): string | null {

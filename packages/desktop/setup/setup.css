@@ -1,0 +1,38 @@
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+:root { color-scheme: dark; --text: #f7f3ee; --soft: #b3a99f; --line: #f7f3ee2e; --brand: #f0532d; --ink: #17130f; }
+html, body { height: 100%; }
+body {
+  font: 14px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  color: var(--text);
+  background: radial-gradient(ellipse at 0 40%, #4a261a66, transparent 60%), var(--ink);
+  user-select: none;
+}
+main { display: flex; flex-direction: column; height: 100%; padding: 36px 44px 32px; }
+#offline { justify-content: center; }
+.logo { font-size: 20px; font-weight: 800; letter-spacing: -0.04em; }
+.logo span { color: var(--brand); }
+h1 { margin-top: 28px; font-size: 28px; line-height: 1.2; letter-spacing: -0.02em; }
+h2 { font-size: 14px; }
+.lead { margin-top: 8px; max-width: 52ch; color: var(--soft); }
+ul { margin-top: 24px; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+li { display: flex; align-items: center; gap: 16px; min-height: 76px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+li div { flex: 1; min-width: 0; }
+li strong { display: block; font-size: 15px; }
+li span, .loading { color: var(--soft); }
+li .error, li.error { color: #ff9b80; overflow-wrap: anywhere; }
+#ask { margin-top: 24px; }
+#ask p { margin-top: 6px; color: var(--soft); }
+small { display: block; margin-top: 10px; font-size: 13px; color: var(--soft); }
+footer { margin-top: auto; padding-top: 24px; }
+#offline footer { margin-top: 0; }
+button, a.primary {
+  display: inline-block; height: 36px; padding: 0 18px; border: 1px solid var(--line); border-radius: 18px;
+  font: inherit; font-weight: 600; line-height: 34px; color: var(--text); background: transparent;
+  text-decoration: none; white-space: nowrap; cursor: pointer;
+}
+button:hover { background: #f7f3ee14; }
+button:disabled { opacity: 0.55; cursor: default; }
+.primary { border-color: var(--text); color: var(--ink); background: var(--text); }
+.primary:hover { background: #ddd6ce; }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }

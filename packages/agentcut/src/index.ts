@@ -6,19 +6,22 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { ensureBridge } from "./bridge.js";
 import { PACKAGE_VERSION } from "./config.js";
 import { debugLog } from "./log.js";
+import { autostartEnabled } from "./studio/autostart.js";
 import { registerStudioTools } from "./studio/tools.js";
-import { MCP_INSTRUCTIONS, registerAgentGuides } from "./studio/mcp-guides.js";
+import { registerAgentGuides, serverInstructions } from "./studio/mcp-guides.js";
 
 async function main() {
   const server = new McpServer({
     name: "agentcut",
     version: PACKAGE_VERSION,
-  }, { instructions: MCP_INSTRUCTIONS });
+  }, { instructions: serverInstructions() });
 
   registerStudioTools(server);
   registerAgentGuides(server);
 
-  void ensureBridge().catch((error) => {
+  // In the user's own agent (see studio/connect.ts) every session starts this server, also the ones that
+  // never touch a video: leave the port alone until a tool is called, and then start the helper.
+  if (!autostartEnabled()) void ensureBridge().catch((error) => {
     debugLog(`background bridge startup failed ${error instanceof Error ? error.message : String(error)}`);
   });
 

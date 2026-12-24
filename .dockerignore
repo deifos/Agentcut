@@ -7,3 +7,4 @@ packages/agentcut/.tmp
 *.tsbuildinfo
 .env*
 !.env.example
+packages/desktop

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'" />
+    <title>Agentcut</title>
+    <link rel="stylesheet" href="setup.css" />
+  </head>
+  <body>
+    <main id="setup" hidden>
+      <p class="logo">agent<span>cut</span></p>
+      <h1>Connect your agent</h1>
+      <p class="lead">Claude Code or Codex builds your videos, with the account you already have. You need one of them.</p>
+      <ul id="agents" aria-live="polite">
+        <li class="loading">Looking for agents on this computer…</li>
+      </ul>
+      <section id="ask" hidden>
+        <h2>You can now ask your agent</h2>
+        <p>“Create a 20 second video about my bakery using Agentcut”</p>
+        <p>“Open holiday.mp4 in Agentcut”</p>
+        <small>If your agent is already open, start a new session first.</small>
+      </section>
+      <footer><button id="open" class="primary">Open Agentcut</button></footer>
+    </main>
+    <main id="offline" hidden>
+      <p class="logo">agent<span>cut</span></p>
+      <h1>Agentcut can't connect</h1>
+      <p class="lead">Check your internet connection. Your projects are safe on this computer.</p>
+      <footer><a id="retry" class="primary">Try again</a></footer>
+    </main>
+    <script src="setup.js"></script>
+  </body>
+</html>

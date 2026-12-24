@@ -120,6 +120,14 @@ export interface BridgeExtension {
   /** Return undefined when the method is not handled locally. */
   handleLocalCall(method: string, params: unknown): Promise<unknown> | undefined;
   onEditorChange?(connected: boolean, session: unknown): void;
+  /** Started for an outside agent, without a window of its own: it may be stopped over HTTP. */
+  background?: boolean;
+  /** It belongs to the desktop app, which would start it again. */
+  app?: boolean;
+  /** An agent, a render or another job would be lost by stopping now. */
+  working?(): boolean;
+  /** Stop a background helper. False when it is working and `force` isn't set. */
+  requestStop?(force: boolean): boolean;
 }
 
 let extension: BridgeExtension | null = null;
@@ -141,6 +149,17 @@ let serverPromise: Promise<Server> | null = null;
 let activeEditor: WebSocketConnection | null = null;
 let editorSession: unknown = null;
 let editorRequestCounter = 0;
+let openCalls = 0;
+/** When each request the page waits for began. Loading and saving take a moment; the longer ones are jobs. */
+const pageRequests = new Map<symbol, number>();
+const PAGE_JOB_MS = 5_000;
+let lastCallAt = Date.now();
+
+/** Tool calls from other processes, so a background helper knows when nobody needs it. */
+export function bridgeActivity() {
+  const pageJobs = [...pageRequests.values()].filter((began) => Date.now() - began > PAGE_JOB_MS).length;
+  return { openCalls: openCalls + pageJobs, lastCallAt, pageConnected: Boolean(activeEditor && !activeEditor.closed) };
+}
 const pendingEditorRequests = new Map<string, PendingEditorRequest>();
 
 function isLocalRequest(request: IncomingMessage) {
@@ -420,6 +439,8 @@ class WebSocketConnection {
       });
       return;
     }
+    const request = Symbol();
+    pageRequests.set(request, Date.now());
     try {
       const result = await extension.handlePageRequest(
         String(message.method ?? ""),
@@ -435,6 +456,8 @@ class WebSocketConnection {
           code: (error as { code?: unknown })?.code,
         },
       });
+    } finally {
+      pageRequests.delete(request);
     }
   }
 
@@ -510,6 +533,9 @@ export function getBridgeStatus() {
     ok: true,
     /** Agentcut's helper owns this bridge (it can't hand the port over). */
     studio: Boolean(extension),
+    background: Boolean(extension?.background),
+    app: Boolean(extension?.app),
+    working: Boolean(extension?.working?.()),
     version: PACKAGE_VERSION,
     connected: Boolean(activeEditor && !activeEditor.closed),
     port,
@@ -637,6 +663,30 @@ export async function ensureBridge() {
 }
 
 /**
+ * Stop a helper that runs in the background. A helper in its own window is never stopped from here, and the
+ * desktop app's only makes way for another one: forcing it would cancel work, and the app starts it again.
+ */
+export async function stopBackgroundHelper(force = false): Promise<"stopped" | "busy" | "window" | "app" | "none"> {
+  const status = (await fetchBridgeStatus().catch(() => null)) as { studio?: boolean; background?: boolean; app?: boolean } | null;
+  if (!status?.studio) return "none";
+  if (status.app && force) return "app";
+  if (!status.background) return "window";
+  const { bridgeBaseUrl } = getConfig();
+  const response = await fetch(`${bridgeBaseUrl}/stop`, {
+    method: "POST",
+    body: JSON.stringify({ force }),
+    signal: AbortSignal.timeout(BRIDGE_PROBE_TIMEOUT_MS),
+  }).catch(() => null);
+  if (response?.status === 409) return "busy";
+  const deadline = Date.now() + 10_000;
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    if (!(await fetchBridgeStatus().catch(() => null))) return "stopped";
+  }
+  return "busy";
+}
+
+/**
  * Start the bridge in this process and fail if the port is taken. Used by
  * `agentcut`, which must own the bridge.
  */
@@ -713,6 +763,13 @@ async function startBridgeServer() {
         return;
       }
 
+      if (request.method === "POST" && request.url === "/stop" && extension?.background) {
+        const body = await readJsonBody(request);
+        const stopping = extension.requestStop?.(body.force === true) ?? false;
+        sendJsonResponse(response, stopping ? 200 : 409, stopping ? { ok: true } : { error: "Agentcut is working." });
+        return;
+      }
+
       if (request.method === "GET" && request.url === "/status") {
         sendJsonResponse(response, 200, getBridgeStatus());
         return;
@@ -725,7 +782,14 @@ async function startBridgeServer() {
           typeof body.timeoutMs === "number" && body.timeoutMs > 0
             ? Math.min(body.timeoutMs, 2 * 60 * 60 * 1000)
             : undefined;
-        const raw = await callEditor(method, body.params, { timeoutMs });
+        openCalls += 1;
+        let raw: unknown;
+        try {
+          raw = await callEditor(method, body.params, { timeoutMs });
+        } finally {
+          openCalls -= 1;
+          lastCallAt = Date.now();
+        }
         // MCP clients need image content for visual review without a shared disk.
         // Existing HTTP callers retain the persisted-file response by default.
         const includeImages = body.includeImages === true &&

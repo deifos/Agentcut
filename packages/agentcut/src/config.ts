@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { SCRATCH_DIR } from "./desktop.js";
 
 const packageRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 
@@ -15,7 +16,7 @@ export const PACKAGE_VERSION = readPackageVersion();
 // read-only.
 export const AGENT_FRAMES_DIR =
   process.env.AGENTCUT_FRAMES_DIR ??
-  join(packageRoot, ".tmp", "agent-frames");
+  join(SCRATCH_DIR, "agent-frames");
 
 function readPackageVersion() {
   try {
@@ -35,7 +36,7 @@ export function getConfig() {
   const host = process.env.AGENTCUT_HOST ?? DEFAULT_HOST;
   const logPath =
     process.env.AGENTCUT_LOG ??
-    join(packageRoot, ".tmp", "agentcut-mcp.log");
+    join(SCRATCH_DIR, "agentcut-mcp.log");
 
   if (!Number.isInteger(port) || port <= 0 || port > 65535) {
     throw new Error(

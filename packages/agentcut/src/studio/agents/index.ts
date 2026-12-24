@@ -36,7 +36,7 @@ export function detectAgent(agent: AgentAdapter): AgentInfo {
   }
   try {
     const result = /\.(cmd|bat)$/i.test(path)
-      ? spawnSync(process.env.ComSpec ?? "cmd.exe", ["/d", "/s", "/c", `"${path}" --version`], {
+      ? spawnSync(process.env.ComSpec ?? "cmd.exe", ["/d", "/s", "/c", `""${path}" --version"`], {
           encoding: "utf8",
           timeout: 15_000,
           windowsHide: true,

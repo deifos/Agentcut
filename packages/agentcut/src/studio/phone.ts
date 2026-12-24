@@ -205,6 +205,13 @@ export class PhoneTransfers {
   isUsing(slug: string) {
     return this.current?.slug === slug;
   }
+  isActive() {
+    return this.busy;
+  }
+  /** A phone is open on its page now and may send a video. */
+  isOnline() {
+    return Boolean(this.connection?.paired) && this.phoneSeen > Date.now() - 60_000;
+  }
   async disconnect() {
     const c = this.connection;
     if (!c) return { ok: true };

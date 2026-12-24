@@ -14,6 +14,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.2.37] - 2026-12-23
+
 ### Added
 
 - **Agentcut for Windows.** An app you install like any other: no Node.js, no terminal and no browser to set up. Its

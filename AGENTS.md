@@ -19,8 +19,27 @@ Follow React and Next.js best practices (https://react.dev/learn/you-might-not-n
 - `scripts/music-catalog/`: the hosted music library. Add songs with `npm run music:add` (uploads to R2, lists
   the song in `lib/music-tracks.ts`, analyzes it into `lib/music-analysis.json`); see its README.
 
-Record user-facing changes under **Unreleased** in `CHANGELOG.md`. Editor and helper share a version
-(root `package.json` and `packages/agentcut/package.json`); see README › Releasing.
+## Two ways to run Agentcut
+
+People use Agentcut through `npx agentcut@latest` with their browser (Windows, macOS, Linux) or through the
+desktop app (Windows for now). Both are supported, and neither replaces the other. They share the hosted
+studio page and the helper, so keep them equal:
+
+- Build features in the page (`components/studio`, `lib/studio`) or the helper (`packages/agentcut`): both ways
+  get them. `packages/desktop` is only for what a window needs: installing, starting, tray, updates, connecting agents.
+- Never make a feature need the app, and never make the app need a terminal, Node.js or npx.
+- Branch on `IN_DESKTOP_APP` (page) or `desktopApp` (helper) only where the two really differ, such as
+  how to start, restart or update. Text that tells people to run a command needs wording for the app too.
+- The helper runs from npx's folder or from inside the installed app, which updates replace. Never write into
+  its own folder: use `SCRATCH_DIR`, `~/.agentcut` or the workspace. Start npm and npx with `resolveNpm` and `ownNodeEnv`.
+- A new browser permission, popup, download or outside link also has to work in `packages/desktop/src/main.ts`.
+- After changing the helper's dependencies, update `packages/desktop/helper-lock.json` (see its README).
+  `tests/desktop-parity.test.mjs` checks this and that the versions match.
+- Release both together. The deployed page reaches both at once, so when it needs a new helper, the npm package
+  and the app release both have to be out.
+
+Record user-facing changes under **Unreleased** in `CHANGELOG.md`. Editor, helper and app share a version
+(root, `packages/agentcut` and `packages/desktop` `package.json`); see README › Releasing.
 
 Keep `lib/studio/types.ts` in sync with `packages/agentcut/template/runtime/types.ts` and
 `packages/agentcut/src/studio/schema.ts`, and `lib/studio/modules.ts` with `packages/agentcut/src/studio/bundler.ts`.

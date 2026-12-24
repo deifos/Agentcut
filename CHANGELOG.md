@@ -1,9 +1,10 @@
 # Changelog
 
-Agentcut has two versioned parts:
+Agentcut has three versioned parts:
 
 - **Editor**: the studio page (the version in the root `package.json`, shown next to the logo in the studio).
 - **Helper**: the `agentcut` npm package you run with `npx -y agentcut` (`packages/agentcut/package.json`).
+- **App**: Agentcut for Windows, with the same helper inside (`packages/desktop/package.json`).
 
 They are released together and share version numbers. The editor names the oldest helper it works with
 (`MIN_HELPER_VERSION` in `lib/version.ts`) and asks you to update an older one.
@@ -17,7 +18,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - **Agentcut for Windows.** An app you install like any other: no Node.js, no terminal and no browser to set up. Its
   first screen finds Claude Code and Codex, helps you install one or sign in, and connects it with a button. It keeps
-  running next to the clock, so your agent can open it, and it updates itself. `npx -y agentcut` still works.
+  running next to the clock, so your agent can open it, and it updates itself. `npx -y agentcut`
+  works as before, with the same features.
 - **Use Agentcut from your own agent.** Run `npx -y agentcut connect` once, then ask Claude Code or Codex in any folder
   to "create a video about my bakery using Agentcut" or "open holiday.mp4 in Agentcut". Agentcut starts in the
   background, opens in your browser on the right project, and stops when nobody has used it for 20 minutes.

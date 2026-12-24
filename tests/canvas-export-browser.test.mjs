@@ -7,13 +7,23 @@ import { fileURLToPath } from "node:url";
 import postcss from "postcss";
 import tailwind from "@tailwindcss/postcss";
 import { findChrome, launchChrome } from "./helpers/chrome.mjs";
-/** The dialog animates when it opens and changes size: measure where it ends. */
-const dialogSettled = (page) => page.evaluate(`(async()=>{
-  const dialog = document.querySelector('[role="dialog"]');
-  for (let height = -1; height !== dialog.getBoundingClientRect().height || dialog.getAnimations().length;) {
-    height = dialog.getBoundingClientRect().height;
-    await new Promise(r=>setTimeout(r,100));
+
+// Wait for both the opening animation and responsive layout changes.
+const dialogSettled = (page) => page.evaluate(`(async () => {
+  const deadline = performance.now() + 5000;
+  let previous;
+  while (performance.now() < deadline) {
+    const dialog = document.querySelector('[role="dialog"]');
+    const rect = dialog?.getBoundingClientRect();
+    if (rect?.width && rect.height && !dialog.getAnimations().some(a => a.pending || a.playState === "running")) {
+      if (previous?.width === rect.width && previous.height === rect.height) return;
+      previous = rect;
+    } else {
+      previous = undefined;
+    }
+    await new Promise(resolve => setTimeout(resolve, 100));
   }
+  throw new Error("Export dialog size did not stabilize within 5 seconds");
 })()`);
 
 test(
@@ -125,7 +135,6 @@ test(
       await page.evaluate(
         `document.querySelector('[aria-label="Export How to use Agentcut"]').click()`,
       );
-      await page.evaluate("new Promise(r=>setTimeout(r,300))");
       await dialogSettled(page);
       const wide = await page.evaluate(
         `(()=>{const d=document.querySelector('[role="dialog"]').getBoundingClientRect();return {width:d.width,areas:[...document.querySelectorAll('[data-slot="scroll-area-viewport"]')].map(e=>({x:e.getBoundingClientRect().x,scroll:e.scrollHeight>e.clientHeight+2,height:e.clientHeight,content:e.scrollHeight}))}})()`,
@@ -287,7 +296,7 @@ test(
         deviceScaleFactor: 1,
         mobile: false,
       });
-      await page.evaluate("new Promise(r=>setTimeout(r,150))");
+      await dialogSettled(page);
       const narrow = await page.evaluate(
         `(()=>{const d=document.querySelector('[role="dialog"]').getBoundingClientRect();const b=[...document.querySelectorAll('button')].find(b=>b.textContent.includes('in browser')).getBoundingClientRect();return {left:d.left,right:d.right,top:d.top,bottom:d.bottom,button:b.bottom,areas:[...document.querySelectorAll('[data-slot="scroll-area-viewport"]')].map(e=>e.getBoundingClientRect().top)}})()`,
       );
@@ -316,8 +325,9 @@ test(
         mobile: false,
       });
       await single.evaluate(
-        `(async()=>{while(!document.querySelector('[aria-label="Agentcut launch: 16:9 Landscape"]'))await new Promise(r=>setTimeout(r,30));await new Promise(r=>setTimeout(r,300))})()`,
+        `(async()=>{while(!document.querySelector('[aria-label="Agentcut launch: 16:9 Landscape"]'))await new Promise(r=>setTimeout(r,30));})()`,
       );
+      await dialogSettled(single);
       assert.equal(
         await single.evaluate(
           'document.querySelectorAll("[data-slot=toggle-group-item]").length',
@@ -381,7 +391,6 @@ test(
         deviceScaleFactor: 1,
         mobile: false,
       });
-      await single.evaluate("new Promise(r=>setTimeout(r,200))");
       await dialogSettled(single);
       const small = await single.evaluate(
         `(()=>{const d=document.querySelector('[role="dialog"]').getBoundingClientRect(),b=document.querySelector('[data-export-actions]').getBoundingClientRect();return {left:d.left,right:d.right,top:d.top,bottom:d.bottom,actionsBottom:b.bottom,overflow:document.querySelector('[role="dialog"]').scrollWidth>document.querySelector('[role="dialog"]').clientWidth}})()`,

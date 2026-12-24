@@ -1,10 +1,11 @@
 // When the user's own agent (see ./connect.ts) calls an Agentcut tool, start what the tool needs:
-// the helper in the background, and the studio page in the browser.
+// the helper in the background, and the studio page in the browser. In the desktop app both are the app.
 import { spawn } from "node:child_process";
 import { closeSync, mkdirSync, openSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { getConfig } from "../config.js";
+import { desktopApp } from "../desktop.js";
 import { debugLog } from "../log.js";
 import { agentHome } from "./connect.js";
 import { STUDIO_APP_URL } from "./urls.js";
@@ -34,9 +35,12 @@ async function bridgeStatus(): Promise<BridgeStatus | null> {
   }
 }
 
-/** The agent's session settings must not reach the agents the helper starts itself. */
+/**
+ * The agent's session settings must not reach the agents the helper starts itself. An agent inside another
+ * Electron app may pass on ELECTRON_RUN_AS_NODE, and our app wouldn't start with it.
+ */
 export function helperEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-  const own = /^(CLAUDECODE|CLAUDE_PID|CLAUDE_EFFORT|CLAUDE_AGENT_SDK_VERSION|CLAUDE_CODE_(CHILD|SESSION|MESSAGING|ENTRYPOINT|EXECPATH|TASK_LIST|SSE_PORT|STARTER)\w*|CODEX_(SANDBOX|THREAD)\w*|AGENTCUT_(AUTOSTART|PROJECT|WORKSPACE))$/;
+  const own = /^(CLAUDECODE|CLAUDE_PID|CLAUDE_EFFORT|CLAUDE_AGENT_SDK_VERSION|CLAUDE_CODE_(CHILD|SESSION|MESSAGING|ENTRYPOINT|EXECPATH|TASK_LIST|SSE_PORT|STARTER)\w*|CODEX_(SANDBOX|THREAD)\w*|AGENTCUT_(AUTOSTART|PROJECT|WORKSPACE)|ELECTRON_\w+)$/;
   return Object.fromEntries(Object.entries(env).filter(([key]) => !own.test(key)));
 }
 
@@ -54,7 +58,10 @@ async function startHelper() {
   const out = openSync(log, "w");
   let exit: string | null = null;
   try {
-    const child = spawn(process.execPath, [join(MCP_ENTRY, "..", "studio", "cli.js"), "--background"], {
+    const [command, args] = desktopApp
+      ? [desktopApp.exe, ["--background"]]
+      : [process.execPath, [join(MCP_ENTRY, "..", "studio", "cli.js"), "--background"]];
+    const child = spawn(command, args, {
       cwd: homedir(),
       detached: true,
       windowsHide: true,
@@ -62,7 +69,8 @@ async function startHelper() {
       env: helperEnv(),
     });
     child.on("error", (error) => { exit = error.message; });
-    child.on("exit", () => { exit ??= "exited"; });
+    // An app that already runs answers for this one, which then exits at once.
+    child.on("exit", (code) => { if (!desktopApp || code) exit ??= `It exited with code ${code}.`; });
     child.unref();
   } finally {
     closeSync(out);
@@ -101,10 +109,27 @@ async function waitForPage(ms: number) {
 
 let opening: Promise<void> | null = null;
 
-/** Open the studio in the user's browser unless a page is already connected. */
-export async function ensurePage(project?: string) {
+/** Show the app's window, on this project if the window isn't open yet. */
+async function showApp(exe: string, project?: string) {
+  const child = spawn(exe, ["--show", ...(project ? [`--project=${project}`] : [])], {
+    cwd: homedir(), detached: true, stdio: "ignore", env: helperEnv(),
+  });
+  await new Promise<void>((resolve, reject) => {
+    child.once("error", reject);
+    child.once("spawn", () => { child.unref(); resolve(); });
+  });
+}
+
+/**
+ * Open the studio in the app or the user's browser unless a page is already connected. With `reveal` the
+ * app's window also comes to the front: closing it only hides it.
+ */
+export async function ensurePage(project?: string, reveal = false) {
   const started = await ensureHelper();
-  if (await waitForPage(started ? RECONNECT_WAIT_MS : 0)) return;
+  if (await waitForPage(started && !desktopApp ? RECONNECT_WAIT_MS : 0)) {
+    if (reveal && desktopApp && process.env.AGENTCUT_NO_OPEN !== "1") await showApp(desktopApp.exe, project).catch(() => {});
+    return;
+  }
   await (opening ??= openPage(project).finally(() => { opening = null; }));
 }
 
@@ -112,12 +137,14 @@ async function openPage(project?: string) {
   const url = studioUrl(project);
   if (process.env.AGENTCUT_NO_OPEN !== "1") {
     try {
-      await openWebUrl(url);
+      if (desktopApp) await showApp(desktopApp.exe, project);
+      else await openWebUrl(url);
     } catch (error) {
       debugLog(`could not open the studio: ${(error as Error).message}`);
     }
   }
   if (await waitForPage(PAGE_WAIT_MS)) return;
+  if (desktopApp) throw new Error("Agentcut is running, but its window didn't connect. Ask the user to open Agentcut and check their internet connection, and then try again.");
   throw new Error(
     `Agentcut is running, but its page didn't connect. Ask the user to open ${url} in Chrome, click Allow if Chrome asks about devices on the local network, and then try again.`,
   );

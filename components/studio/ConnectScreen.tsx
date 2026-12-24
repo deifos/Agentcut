@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import ThemeToggle from "@/components/ThemeToggle";
 import { LocalVideoViewer } from "./LocalVideoViewer";
 import type { StudioBridgeStatus } from "@/lib/studio/bridge";
-import { REPO_URL, STUDIO_ADD_DIR_EXAMPLE, STUDIO_COMMAND } from "@/lib/studio/commands";
+import { IN_DESKTOP_APP, REPO_URL, STUDIO_ADD_DIR_EXAMPLE, STUDIO_COMMAND } from "@/lib/studio/commands";
 
 function CopyCommand({ command }: { command: string }) {
   const [copied, setCopied] = useState(false);
@@ -102,6 +102,14 @@ export function ConnectScreen({
   onReconnect(): void;
 }) {
   const localNetwork = useLocalNetworkPermission();
+  // The app starts the helper itself, so there is nothing to install or run here.
+  if (IN_DESKTOP_APP && status !== "taken") {
+    return (
+      <div className="flex min-h-dvh items-center justify-center gap-3 bg-background text-sm text-muted-foreground">
+        <Loader2 className="size-4 animate-spin" /> Starting Agentcut…
+      </div>
+    );
+  }
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground">
       <header className="flex items-center gap-2 border-b border-border px-4 py-2">
@@ -138,13 +146,13 @@ export function ConnectScreen({
         {status === "taken" ? (
           <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm">
             <p className="font-semibold">
-              Another Agentcut tab is using the connection.
+              Another Agentcut {IN_DESKTOP_APP ? "window" : "tab"} is using the connection.
             </p>
             <p className="mt-1 text-muted-foreground">
               Only one tab can talk to the agent at a time.
             </p>
             <Button type="button" onClick={onReconnect} className="mt-3">
-              <RefreshCw /> Use it in this tab
+              <RefreshCw /> Use it {IN_DESKTOP_APP ? "here" : "in this tab"}
             </Button>
           </div>
         ) : (

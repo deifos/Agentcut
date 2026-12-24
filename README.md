@@ -223,6 +223,12 @@ Project files stay local unless you choose to share them with a link.
 
 ## Quick start
 
+**On Windows**, you can install the app instead of following these steps: download `Agentcut-Setup` from the
+[latest release](https://github.com/deifos/Agentcut/releases/latest). It includes Node.js and helps you connect
+Claude Code or Codex. See [packages/desktop](packages/desktop/README.md) to build it yourself.
+
+With a terminal:
+
 1. Install [Node.js LTS](https://nodejs.org/en/download) (20.10 or newer), then
    [Claude Code](https://claude.com/claude-code) or [Codex](https://developers.openai.com/codex/cli),
    and sign in once.
@@ -379,8 +385,8 @@ Run `node --import tsx --test tests/render-policy.test.mjs` to check worker sele
 ### Releasing
 
 1. Add the changes under **Unreleased** in `CHANGELOG.md`, then move them to a new version heading.
-2. Bump `version` in `package.json` (editor) and `packages/agentcut/package.json` (helper) to the same
-   number and update `package-lock.json`. If the page now needs the new helper, raise
+2. Bump `version` in `package.json` (editor), `packages/agentcut/package.json` (helper) and
+   `packages/desktop/package.json` (app) to the same number and update both `package-lock.json` files. If the page now needs the new helper, raise
    `MIN_HELPER_VERSION` in `lib/version.ts`.
 3. Run the build, type checks and tests. Use `npm pack --dry-run --workspace agentcut` to check the
    helper package; its prepack step syncs the skill and builds the helper.
@@ -389,6 +395,8 @@ Run `node --import tsx --test tests/render-policy.test.mjs` to check worker sele
    This syncs the skill and builds again. Pushing a Git tag does not publish to npm.
    Normally publish the helper before the site deploys when the page needs it. If npm publication
    is delayed, the deployed editor can show an update notice before the new helper is available.
+6. Do this before you announce the version, because the download link above points to the release. Build the app with `npm ci` and `npm run dist` in `packages/desktop`. Create a GitHub release for the tag with
+   the three files the app's updater needs: `Agentcut-Setup-X.Y.Z.exe`, its `.blockmap` and `latest.yml`.
 
 ## Deploy
 

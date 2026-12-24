@@ -15,6 +15,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Agentcut for Windows.** An app you install like any other: no Node.js, no terminal and no browser to set up. Its
+  first screen finds Claude Code and Codex, helps you install one or sign in, and connects it with a button. It keeps
+  running next to the clock, so your agent can open it, and it updates itself. `npx -y agentcut` still works.
 - **Use Agentcut from your own agent.** Run `npx -y agentcut connect` once, then ask Claude Code or Codex in any folder
   to "create a video about my bakery using Agentcut" or "open holiday.mp4 in Agentcut". Agentcut starts in the
   background, opens in your browser on the right project, and stops when nobody has used it for 20 minutes.

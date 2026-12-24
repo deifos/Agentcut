@@ -3,12 +3,13 @@ import { join } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { autostartEnabled } from "./autostart.js";
+import { desktopApp } from "../desktop.js";
 import { TEMPLATE_DIR } from "./workspace.js";
 
 export const MCP_INSTRUCTIONS = `Agentcut creates editable videos with the same skills, components, music, SFX, voice and review tools as its built-in chat. Start with agentcut_capabilities, read agentcut_guide (SKILL.md), then agentcut_status. Read the relevant supporting guides before creating scenes or sound. Use project file tools if you cannot access the helper's local files. Keep the full creative and review process. Catalogs, imports, rendering and audio review need the connected studio page; configured generation providers may incur charges. The release announcement prototype is a separate limited workflow, not the default for all video requests.`;
 
 /** Added for the user's own agent, which starts outside the studio. */
-export const CONNECTED_INSTRUCTIONS = `Use these tools when the user mentions Agentcut, for example "create a video about X using Agentcut", "open X in Agentcut" or "edit my Agentcut project". Agentcut starts by itself on the first call and opens in the user's browser: never ask them to run a command. To open something by name, call agentcut_list_projects and then agentcut_open_project; for a file on their computer, call agentcut_import_media. `;
+export const CONNECTED_INSTRUCTIONS = `Use these tools when the user mentions Agentcut, for example "create a video about X using Agentcut", "open X in Agentcut" or "edit my Agentcut project". Agentcut starts by itself on the first call and opens ${desktopApp ? "its window" : "in the user's browser"}: never ask them to run a command. To open something by name, call agentcut_list_projects and then agentcut_open_project; for a file on their computer, call agentcut_import_media. `;
 
 function guides() {
   return [

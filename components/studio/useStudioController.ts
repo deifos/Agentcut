@@ -233,6 +233,7 @@ export function useStudioController() {
   const [variantChoice, setVariantChoice] = useState<string | null>(null);
   const [selection, setSelection] = useState<string[]>([]);
   const [exportJob, setExportJob] = useState<ExportJob | null>(null);
+  const exportingRef = useRef(false);
   const [historySize, setHistorySize] = useState({ past: 0, future: 0 });
   const [agentActivity, setAgentActivity] = useState<{
     method: string;
@@ -1020,6 +1021,7 @@ export function useStudioController() {
           fps: current?.project?.fps ?? null,
           playheadFrame: frameStore.get(),
           selectedClipIds: latest.current.selection,
+          exporting: exportingRef.current,
         };
       },
       async (method, params) => {
@@ -1199,11 +1201,14 @@ export function useStudioController() {
   // Keep the bridge's session (active project, variant, selection) current.
   const slug = doc?.slug ?? null;
   const projectName = doc?.project?.name ?? null;
+  // The helper renders the others itself. The app asks before it quits during one of these.
+  const exportingHere = exportJob?.where === "browser" && !["done", "error", "cancelled"].includes(exportJob.stage);
   useEffect(() => {
+    exportingRef.current = exportingHere;
     if (status !== "connected") return;
     const timer = setTimeout(() => bridgeRef.current?.sendHello(), 150);
     return () => clearTimeout(timer);
-  }, [status, slug, projectName, variant, selection]);
+  }, [status, slug, projectName, variant, selection, exportingHere]);
 
   // Save pending edits before the tab closes.
   useEffect(() => {

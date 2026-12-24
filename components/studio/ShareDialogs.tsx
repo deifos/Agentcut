@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import type { StudioBridge } from "@/lib/studio/bridge";
-import { STUDIO_COMMAND } from "@/lib/studio/commands";
+import { IN_DESKTOP_APP, STUDIO_COMMAND, UPDATE_HELPER } from "@/lib/studio/commands";
 import { formatBytes } from "@/lib/studio/format";
 import {
   formatTimeLeft,
@@ -90,7 +90,7 @@ function CopyField({ value }: { value: string }) {
 function helperProblem(helperVersion: string | null, supported: boolean) {
   if (!SHARE_AVAILABLE) return "Sharing isn't set up on this Agentcut (NEXT_PUBLIC_SHARE_API_URL).";
   if (!supported) {
-    return `Share links need helper ${SHARE_HELPER_VERSION} or newer${helperVersion ? ` (yours is ${helperVersion})` : ""}. Stop it (Ctrl+C) and run: ${UPDATE_COMMAND}`;
+    return `Share links need helper ${SHARE_HELPER_VERSION} or newer${helperVersion ? ` (yours is ${helperVersion})` : ""}. ${UPDATE_HELPER}`;
   }
   return null;
 }
@@ -329,12 +329,12 @@ export function IncomingShareDialog({
             {newer ? (
               <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3">
                 Made with Agentcut {manifest.agentcutVersion}, newer than your helper ({helperVersion}). If something looks
-                off, update it: {UPDATE_COMMAND}
+                off, update it. {UPDATE_HELPER}
               </p>
             ) : null}
             {problem ? (
               <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3">{problem}</p>
-            ) : !connected ? (
+            ) : !connected && !IN_DESKTOP_APP ? (
               <div className="space-y-2">
                 <p className="flex items-center gap-1.5 font-semibold">
                   <PlugZap className="size-3.5" /> Start Agentcut on this computer to open it

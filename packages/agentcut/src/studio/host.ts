@@ -87,8 +87,8 @@ export interface StudioHostOptions {
   shellDomains?: string[];
   /** Agent used when the page doesn't pick one (an id from ./agents); else the first one installed. */
   agent?: string;
-  /** Started for an outside agent: no window, and it stops when nobody has needed it for a while. */
-  background?: { stop(): void };
+  /** It has no window of its own: started for an outside agent (then it stops when idle) or by the desktop app. */
+  background?: { stop(): void; app: boolean };
 }
 
 interface PageSession {
@@ -246,10 +246,16 @@ export class StudioHost implements BridgeExtension {
     return Boolean(this.options.background);
   }
 
-  private working() {
+  get app() {
+    return Boolean(this.options.background?.app);
+  }
+
+  working() {
     return (
       bridgeActivity().openCalls > 0 || !this.chat.isIdle() || Boolean(localRenderSlug()) || resizeRunning() ||
-      this.releases.list().some((job) => !["ready", "failed", "cancelled"].includes(job.stage))
+      this.releases.list().some((job) => !["ready", "failed", "cancelled"].includes(job.stage)) ||
+      this.transcription.isActive() || this.references.isActive() || this.phones.isActive() || this.discoveryPlans.size > 0 ||
+      this.pageSession?.exporting === true
     );
   }
 
@@ -261,6 +267,7 @@ export class StudioHost implements BridgeExtension {
 
   private stopWhenIdle() {
     const { lastCallAt, pageConnected } = bridgeActivity();
+    if (this.phones.isOnline()) return;
     if (!pageConnected && Date.now() - Math.max(lastCallAt, this.pageLeftAt) > BACKGROUND_IDLE_MS) this.requestStop(false);
   }
 
@@ -460,19 +467,31 @@ export class StudioHost implements BridgeExtension {
     const name = typeof p.name === "string" && p.name.trim() ? p.name.trim() : media.name;
     if (media.kind !== "video") {
       const { slug } = createProject(this.paths, { name } as CreateProjectInput);
-      const path = await copyIntoProject(this.paths, slug, media);
+      const path = await this.copyIntoNewProject(slug, media);
       this.emit("studio.projects", { projects: listProjects(this.paths) });
       return { slug, path, kind: media.kind, created: true, next: "The timeline is empty: build the video around this file." };
     }
     const footage = await probeFootage(media.file);
     const created = this.importFootage({ ...footage, name, extension: media.ext });
-    const path = await copyIntoProject(this.paths, created.slug, media, created.videoPath);
+    const path = await this.copyIntoNewProject(created.slug, media, created.videoPath);
     writeFileSync(
       join(projectDir(this.paths, created.slug), "notes.md"),
       `# ${name}\n\nThe user's own video, opened from their computer and not edited yet (${footage.width}×${footage.height}, ${(footage.durationInFrames / footage.fps).toFixed(1)} s).\n- Video: ${path} on the Footage track\n`,
     );
     this.emit("studio.assets", { slug: created.slug, path });
     return { slug: created.slug, path, kind: media.kind, created: true, ...footage };
+  }
+
+  /** A project without its footage is no use: a copy that fails (a full disk) takes it away again. */
+  private async copyIntoNewProject(slug: string, ...file: [Awaited<ReturnType<typeof localMedia>>, string?]) {
+    try {
+      return await copyIntoProject(this.paths, slug, ...file);
+    } catch (error) {
+      try {
+        this.deleteProject(slug);
+      } catch {}
+      throw error;
+    }
   }
 
   onEditorChange(connected: boolean, session: unknown) {
@@ -868,7 +887,7 @@ export class StudioHost implements BridgeExtension {
     this.housekeeping();
     this.housekeepingTimer = setInterval(() => this.housekeeping(), HOUSEKEEPING_EVERY_MS);
     this.housekeepingTimer.unref?.();
-    if (this.options.background) {
+    if (this.options.background && !this.options.background.app) {
       this.idleTimer = setInterval(() => this.stopWhenIdle(), 60_000);
       this.idleTimer.unref?.();
     }

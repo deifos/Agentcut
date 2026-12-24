@@ -86,7 +86,7 @@ import {
   isOlderVersion,
   MIN_HELPER_VERSION,
 } from "@/lib/version";
-import { STUDIO_COMMAND } from "@/lib/studio/commands";
+import { IN_DESKTOP_APP, UPDATE_HELPER } from "@/lib/studio/commands";
 import { hasProjectLaunchMedia } from "@/lib/studio/product-launch";
 import type { NewVideoRequest } from "@/lib/studio/video-requests";
 import { StylesTab } from "@/components/studio/styles/StylesTab";
@@ -321,7 +321,7 @@ export function StudioApp() {
     status !== "connected"
       ? "Connect the helper to add styles and make demos."
       : info && !info.features?.includes("community-styles")
-        ? `Community styles need a newer helper (you have ${info.version ?? "an older one"}). Stop it (Ctrl+C) and run: ${STUDIO_COMMAND}@latest`
+        ? `Community styles need a newer helper (you have ${info.version ?? "an older one"}). ${UPDATE_HELPER}`
         : null;
   useEffect(() => {
     const onHash = () => {
@@ -791,7 +791,7 @@ export function StudioApp() {
       <div className={cn("studio-app flex h-dvh min-h-0 flex-col overflow-hidden bg-muted text-foreground", simple && "studio-simple")}>
         <header className="flex shrink-0 flex-wrap items-center gap-2 px-3 py-2">
           <Link
-            href="/"
+            href={IN_DESKTOP_APP ? "/studio" : "/"}
             aria-label="Agentcut home"
             className="mr-1 px-1 font-display text-lg font-extrabold tracking-[-0.04em]"
           >
@@ -1342,7 +1342,7 @@ export function StudioApp() {
             helperUpdate={
               info?.version &&
               isOlderVersion(info.version, CINEMATIC_HELPER_VERSION)
-                ? `Cinematic Mode needs helper ${CINEMATIC_HELPER_VERSION} or newer (you have ${info.version}). Stop it (Ctrl+C) and run: ${STUDIO_COMMAND}@latest`
+                ? `Cinematic Mode needs helper ${CINEMATIC_HELPER_VERSION} or newer (you have ${info.version}). ${UPDATE_HELPER}`
                 : null
             }
             onSend={async (text) => {
@@ -1540,7 +1540,7 @@ function ConnectionBadge({
     isOlderVersion(helperVersion, MIN_HELPER_VERSION);
   if (outdated) {
     return (
-      <TooltipHint content={`Your helper is ${helperVersion}; this editor needs ${MIN_HELPER_VERSION} or newer. Stop it (Ctrl+C) and run: ${STUDIO_COMMAND}@latest`}>
+      <TooltipHint content={`Your helper is ${helperVersion}; this editor needs ${MIN_HELPER_VERSION} or newer. ${UPDATE_HELPER}`}>
         <span tabIndex={0}
           className="flex h-9 items-center gap-2 rounded-md border border-amber-500/50 px-3 text-xs font-semibold"
         >

@@ -837,6 +837,10 @@ export class ReferenceImports {
     return { cancelled: true };
   }
 
+  isActive() {
+    return this.children.size > 0 || [...this.jobs.values()].some((job) => job.stage !== "ready" && job.stage !== "failed");
+  }
+
   cancelAll() {
     for (const id of this.children.keys()) this.cancel(id);
   }

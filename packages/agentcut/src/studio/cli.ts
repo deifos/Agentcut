@@ -5,18 +5,21 @@ import { getConfig, PACKAGE_VERSION } from "../config.js";
 import { debugLog } from "../log.js";
 import { AGENTS, getAgent } from "./agents/index.js";
 import { claudeSandboxAvailable } from "./agents/claude.js";
-import { connectAgents, disconnectAgents, refreshInstall } from "./connect.js";
+import { agentStatuses, connectAgents, disconnectAgents, readInstall, refreshInstall, repairConnections } from "./connect.js";
 import { DEFAULT_ALLOWED_ORIGINS, STUDIO_APP_URL, StudioHost } from "./host.js";
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { defaultWorkspaceDir, scaffoldWorkspace, type WorkspacePaths } from "./workspace.js";
 
-const COMMANDS = ["connect", "disconnect", "stop", "mcp"] as const;
+const COMMANDS = ["connect", "disconnect", "agents", "stop", "mcp"] as const;
 
 interface CliOptions {
   command: (typeof COMMANDS)[number] | null;
   /** Started by a connected agent (./autostart.ts). */
   background: boolean;
+  /** Started by the desktop app, which stops it when it quits. */
+  app: boolean;
+  json: boolean;
   dir: string;
   allowBash: boolean;
   origins: string[];
@@ -32,7 +35,9 @@ function parseArgs(argv: string[]): CliOptions {
   const options: CliOptions = {
     command: null,
     background: false,
-    dir: process.env.AGENTCUT_DIR || defaultWorkspaceDir(),
+    app: false,
+    json: false,
+    dir: process.env.AGENTCUT_DIR || "",
     allowBash: true,
     origins: [],
     addDirs: [],
@@ -62,6 +67,8 @@ function parseArgs(argv: string[]): CliOptions {
     else if (arg === "--origin") options.origins.push(next());
     else if (arg.startsWith("--origin=")) options.origins.push(arg.slice(9));
     else if (arg === "--background") options.background = true;
+    else if (arg === "--app") options.app = true;
+    else if (arg === "--json") options.json = true;
     else if (arg === "--no-bash") options.allowBash = false;
     else if (arg === "--add-dir") options.addDirs.push(next());
     else if (arg.startsWith("--add-dir=")) options.addDirs.push(arg.slice(10));
@@ -75,6 +82,8 @@ function parseArgs(argv: string[]): CliOptions {
     else if (arg === "--version" || arg === "-v") options.version = true;
     else throw new Error(`Unknown option ${arg}`);
   }
+  // The app and a connected agent work in the folder the user connected.
+  options.dir ||= (options.app || command === "connect" ? readInstall()?.dir : undefined) || defaultWorkspaceDir();
   const fromEnv = (process.env.AGENTCUT_ORIGINS ?? "")
     .split(",")
     .map((value) => value.trim())
@@ -147,6 +156,10 @@ function changeConnection(options: CliOptions) {
   const results = connecting
     ? connectAgents({ agent: options.agent, dir: resolve(options.dir) })
     : disconnectAgents({ agent: options.agent });
+  if (options.json) {
+    process.stdout.write(`${JSON.stringify(results.map(({ agent, ok, error }) => ({ id: agent.id, ok, error })))}\n`);
+    return;
+  }
   const lines = results.map(({ agent, ok, error }) =>
     ok
       ? `  ${agent.product.padEnd(11)} ${connecting ? "connected" : "disconnected"}`
@@ -173,12 +186,13 @@ async function stopHelper() {
   const messages = {
     stopped: "Agentcut stopped.",
     busy: "Agentcut didn't stop in time. Try again in a moment.",
+    app: "The Agentcut app is running. To stop it, right-click its icon near the clock (or in the menu bar) and choose Quit Agentcut.",
     window: "Agentcut runs in its own window. Press Ctrl+C there to stop it.",
     none: "Agentcut isn't running.",
   };
   const result = await stopBackgroundHelper(true);
   process.stdout.write(`${messages[result]}\n`);
-  if (result === "busy" || result === "window") process.exitCode = 1;
+  if (result === "busy" || result === "window" || result === "app") process.exitCode = 1;
 }
 
 async function main() {
@@ -197,19 +211,24 @@ async function main() {
     return;
   }
   if (options.command === "stop") return stopHelper();
+  if (options.command === "agents") {
+    process.stdout.write(`${JSON.stringify(agentStatuses())}\n`);
+    return;
+  }
   if (options.command) return changeConnection(options);
 
   // A helper started by a connected agent makes way for one with a window, unless it is working.
   if (!options.background && (await stopBackgroundHelper()) === "busy") {
-    process.stderr.write("Agentcut is working in the background for your agent. Wait for it to finish, or stop it with: npx -y agentcut stop\n");
+    process.stderr.write("Agentcut is already working in the background or in its app. Wait for it to finish, quit the app, or run: npx -y agentcut stop\n");
     process.exit(1);
   }
   refreshInstall();
+  repairConnections();
   const { paths, created } = scaffoldWorkspace(options.dir);
   const readFolders = resolveReadFolders(paths, options.addDirs, options.removeDirs);
   const { port } = getConfig();
   const host: StudioHost = new StudioHost({
-    background: options.background ? { stop: () => void shutdown() } : undefined,
+    background: options.background || options.app ? { stop: () => void shutdown(), app: options.app } : undefined,
     paths,
     port,
     allowBash: options.allowBash,

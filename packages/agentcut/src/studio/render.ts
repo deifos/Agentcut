@@ -4,7 +4,7 @@ import { availableParallelism } from "node:os";
 import type { ChildProcess } from "node:child_process";
 import { debugLog } from "../log.js";
 import { projectDir, StudioError, uniquePath } from "./projects.js";
-import { killTree, resolveCommand, spawnCommand } from "./proc.js";
+import { killTree, ownNodeEnv, resolveNpm, spawnCommand } from "./proc.js";
 import type { StudioProject } from "./schema.js";
 import { missingManagedDependencies, type WorkspacePaths } from "./workspace.js";
 import { renderLines, renderPolicy, renderProgress } from "./render-policy.js";
@@ -53,19 +53,19 @@ export function cancelLocalRender() {
 }
 
 function run(
-  command: string,
+  command: "npm" | "npx",
   args: string[],
   cwd: string,
   onLine: (line: string) => void,
 ): Promise<{ code: number | null; tail: string }> {
-  const resolved = resolveCommand(command);
+  const resolved = resolveNpm(command);
   if (!resolved) return Promise.reject(new StudioError(`"${command}" is not on PATH.`));
   return new Promise((resolve) => {
     if (cancelled) return resolve({ code: null, tail: "" });
     // Own process group on macOS/Linux so cancel can stop npx and everything it started.
     const proc = spawnCommand(resolved, args, {
       cwd,
-      env: process.env,
+      env: ownNodeEnv(),
       stdio: ["ignore", "pipe", "pipe"],
       detached: process.platform !== "win32",
     });

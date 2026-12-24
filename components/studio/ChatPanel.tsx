@@ -2,7 +2,7 @@
 
 import { confirmDestructive } from "@/components/studio/ConfirmHost";
 import { TooltipHint } from "@/components/ui/tooltip";
-import { STUDIO_COMMAND } from "@/lib/studio/commands";
+import { IN_DESKTOP_APP, STUDIO_COMMAND } from "@/lib/studio/commands";
 import { pendingReply } from "@/lib/studio/pending-input";
 import { ambiguousVideoType, bareVideoType, creationVideoType, hasEstablishedVideoContext, videoRequest, VIDEO_TYPES, type VideoIntake, type VideoType, type NewVideoRequest } from "@/lib/studio/video-requests";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
@@ -938,7 +938,7 @@ export function ChatPanel({
                               </Fragment>
                             ),
                           )}
-                          , then restart <code>{STUDIO_COMMAND}</code>.
+                          , then restart {IN_DESKTOP_APP ? "Agentcut" : <code>{STUDIO_COMMAND}</code>}.
                         </p>
                       </BubbleContent>
                     </Bubble>

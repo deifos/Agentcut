@@ -10,7 +10,7 @@ import {
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { resolveCommand, spawnCommand } from "./proc.js";
+import { ownNodeEnv, resolveNpm, spawnCommand } from "./proc.js";
 import { getConfig, PACKAGE_VERSION } from "../config.js";
 import { AGENTS, type McpServerSpec } from "./agents/index.js";
 
@@ -133,12 +133,12 @@ export async function ensurePreviewDependencies(root: string): Promise<void> {
   if (!missingManagedDependencies(root).length) return;
   const install = (async () => {
     ensurePackageJson(root);
-    const npm = resolveCommand("npm");
+    const npm = resolveNpm("npm");
     if (!npm) throw new Error("Preview dependency setup failed: npm is not on PATH.");
     await new Promise<void>((resolveInstall, reject) => {
       const child = spawnCommand(npm, ["install", "--no-audit", "--no-fund"], {
         cwd: root,
-        env: process.env,
+        env: ownNodeEnv(),
         stdio: ["ignore", "pipe", "pipe"],
       });
       let tail = "";

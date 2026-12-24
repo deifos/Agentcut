@@ -1,0 +1,54 @@
+appId: app.synteq.agentcut
+productName: Agentcut
+copyright: MIT licensed
+directories:
+  output: release
+  buildResources: build
+# build.mjs bundles all of the app's own code. Without these two lines the packager finds no node_modules
+# here and takes the whole repository's.
+npmRebuild: false
+files:
+  - app/**
+  - package.json
+  - "!**/node_modules/**"
+# Child processes run from these, so they stay ordinary files outside the app's archive.
+# Two entries: a copied folder's own node_modules is skipped unless it is named.
+extraResources:
+  - from: stage/${platform}-${arch}/node
+    to: node
+  - from: stage/${platform}-${arch}/node/node_modules
+    to: node/node_modules
+  - from: stage/${platform}-${arch}/helper
+    to: helper
+  - from: stage/${platform}-${arch}/helper/node_modules
+    to: helper/node_modules
+electronLanguages: [en-US]
+publish:
+  provider: github
+  owner: deifos
+  repo: Agentcut
+win:
+  target: nsis
+nsis:
+  # For this user only: no administrator prompt.
+  oneClick: true
+  perMachine: false
+  include: build/installer.nsh
+  artifactName: Agentcut-Setup-${version}.${ext}
+  deleteAppDataOnUninstall: false
+mac:
+  target: [dmg, zip]
+  category: public.app-category.video
+  hardenedRuntime: true
+  entitlementsInherit: build/entitlements.mac.plist
+  entitlements: build/entitlements.mac.plist
+  extendInfo:
+    NSCameraUsageDescription: Agentcut uses the camera when you record a video.
+    NSMicrophoneUsageDescription: Agentcut uses the microphone when you record or dictate.
+  artifactName: Agentcut-${version}-${arch}.${ext}
+linux:
+  # Connected agents start this file (scripts/stage.mjs).
+  executableName: agentcut
+  target: deb
+  category: AudioVideo
+  artifactName: Agentcut-${version}-${arch}.${ext}

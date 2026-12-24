@@ -1,0 +1,33 @@
+{
+  "name": "agentcut-desktop",
+  "productName": "Agentcut",
+  "version": "0.2.36",
+  "private": true,
+  "description": "Make videos with your coding agent, edit every layer.",
+  "author": "Vlad Palacio",
+  "license": "MIT",
+  "homepage": "https://agentcut.synteq.app",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/deifos/Agentcut.git",
+    "directory": "packages/desktop"
+  },
+  "type": "module",
+  "main": "app/main.cjs",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "node scripts/build.mjs",
+    "stage": "node scripts/stage.mjs",
+    "start": "npm run build && electron .",
+    "pack": "npm run typecheck && npm run build && npm run stage && electron-builder --dir --publish never",
+    "dist": "npm run typecheck && npm run build && npm run stage && electron-builder --publish never"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.3",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "electron-updater": "6.8.11",
+    "esbuild": "^0.28.2",
+    "typescript": "5.9.3"
+  }
+}

@@ -122,6 +122,10 @@ export interface BridgeExtension {
   onEditorChange?(connected: boolean, session: unknown): void;
   /** Started for an outside agent, without a window of its own: it may be stopped over HTTP. */
   background?: boolean;
+  /** It belongs to the desktop app, which would start it again. */
+  app?: boolean;
+  /** An agent, a render or another job would be lost by stopping now. */
+  working?(): boolean;
   /** Stop a background helper. False when it is working and `force` isn't set. */
   requestStop?(force: boolean): boolean;
 }
@@ -146,11 +150,15 @@ let activeEditor: WebSocketConnection | null = null;
 let editorSession: unknown = null;
 let editorRequestCounter = 0;
 let openCalls = 0;
+/** When each request the page waits for began. Loading and saving take a moment; the longer ones are jobs. */
+const pageRequests = new Map<symbol, number>();
+const PAGE_JOB_MS = 5_000;
 let lastCallAt = Date.now();
 
 /** Tool calls from other processes, so a background helper knows when nobody needs it. */
 export function bridgeActivity() {
-  return { openCalls, lastCallAt, pageConnected: Boolean(activeEditor && !activeEditor.closed) };
+  const pageJobs = [...pageRequests.values()].filter((began) => Date.now() - began > PAGE_JOB_MS).length;
+  return { openCalls: openCalls + pageJobs, lastCallAt, pageConnected: Boolean(activeEditor && !activeEditor.closed) };
 }
 const pendingEditorRequests = new Map<string, PendingEditorRequest>();
 
@@ -431,6 +439,8 @@ class WebSocketConnection {
       });
       return;
     }
+    const request = Symbol();
+    pageRequests.set(request, Date.now());
     try {
       const result = await extension.handlePageRequest(
         String(message.method ?? ""),
@@ -446,6 +456,8 @@ class WebSocketConnection {
           code: (error as { code?: unknown })?.code,
         },
       });
+    } finally {
+      pageRequests.delete(request);
     }
   }
 
@@ -522,6 +534,8 @@ export function getBridgeStatus() {
     /** Agentcut's helper owns this bridge (it can't hand the port over). */
     studio: Boolean(extension),
     background: Boolean(extension?.background),
+    app: Boolean(extension?.app),
+    working: Boolean(extension?.working?.()),
     version: PACKAGE_VERSION,
     connected: Boolean(activeEditor && !activeEditor.closed),
     port,
@@ -648,10 +662,14 @@ export async function ensureBridge() {
   return getBridgeStatus();
 }
 
-/** Stop a helper that runs in the background. A helper in its own window is never stopped from here. */
-export async function stopBackgroundHelper(force = false): Promise<"stopped" | "busy" | "window" | "none"> {
-  const status = (await fetchBridgeStatus().catch(() => null)) as { studio?: boolean; background?: boolean } | null;
+/**
+ * Stop a helper that runs in the background. A helper in its own window is never stopped from here, and the
+ * desktop app's only makes way for another one: forcing it would cancel work, and the app starts it again.
+ */
+export async function stopBackgroundHelper(force = false): Promise<"stopped" | "busy" | "window" | "app" | "none"> {
+  const status = (await fetchBridgeStatus().catch(() => null)) as { studio?: boolean; background?: boolean; app?: boolean } | null;
   if (!status?.studio) return "none";
+  if (status.app && force) return "app";
   if (!status.background) return "window";
   const { bridgeBaseUrl } = getConfig();
   const response = await fetch(`${bridgeBaseUrl}/stop`, {

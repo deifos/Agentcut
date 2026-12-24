@@ -44,7 +44,7 @@ async function callEditor(method: string, params: unknown, options?: Parameters<
 /** Show a project to the user. It is saved either way, so a page that won't open is a note, not a failure. */
 async function show(project: string) {
   try {
-    await ensurePage(project);
+    await ensurePage(project, true);
     await callBridge("studio.local.open_project", { project }, { timeoutMs: 15_000 });
     return { shown: true };
   } catch (error) {
@@ -231,7 +231,7 @@ export function registerStudioTools(server: McpServer) {
     async (args) => {
       if (autostartEnabled()) {
         await callEditor("studio.local.open_project", args, { timeoutMs: 15_000 });
-        await ensurePage(args.project);
+        await ensurePage(args.project, true);
         // Again for a page that has only just connected: it may have opened its last project.
         await callBridge("studio.local.open_project", args, { timeoutMs: 15_000 });
       }

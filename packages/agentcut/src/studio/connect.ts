@@ -3,11 +3,14 @@
 // The agent is given a small launcher in ~/.agentcut/agent/, not the package itself: npx and updates move
 // the package around, so the launcher looks up where it is now each time the agent starts it.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, sep } from "node:path";
+import { isAbsolute, join, sep } from "node:path";
+import { parse } from "smol-toml";
 import { PACKAGE_VERSION } from "../config.js";
+import { desktopApp } from "../desktop.js";
 import { AGENTS, detectAgent, type AgentInfo } from "./agents/index.js";
+import { atomicWrite } from "./projects.js";
 import { MCP_ENTRY } from "./workspace.js";
 
 const SERVER = "agentcut";
@@ -61,8 +64,8 @@ export function readInstall(): AgentInstall | null {
 
 function writeInstall(install: AgentInstall) {
   mkdirSync(agentHome(), { recursive: true });
-  writeFileSync(installPath(), `${JSON.stringify(install, null, 2)}\n`);
-  writeFileSync(launcherPath(), LAUNCHER);
+  atomicWrite(installPath(), `${JSON.stringify(install, null, 2)}\n`);
+  atomicWrite(launcherPath(), LAUNCHER);
 }
 
 export function isNewer(a: string, b: string) {
@@ -96,20 +99,99 @@ export function withCodexTimeouts(toml: string) {
   return toml.replace(/^(\[mcp_servers\.agentcut\][ \t]*\r?\n)(?!startup_timeout_sec)/m, "$1startup_timeout_sec = 60\ntool_timeout_sec = 1800\n");
 }
 
-const COMMANDS: Record<string, { add(command: string[]): string[]; remove: string[]; after?(): void }> = {
+interface ConnectCommands {
+  add(command: string[], env?: Record<string, string>): string[];
+  remove: string[];
+  after?(): void;
+  /** Exits 0 when the user is signed in. */
+  signedIn: string[];
+  /** The agent's saved MCP servers. */
+  servers(): unknown;
+}
+
+const COMMANDS: Record<string, ConnectCommands> = {
   claude: {
-    add: (command) => ["mcp", "add", "--scope", "user", SERVER, "--", ...command],
+    add: (command, env = {}) => ["mcp", "add", "--scope", "user", SERVER, ...Object.entries(env).flatMap(([key, value]) => ["--env", `${key}=${value}`]), "--", ...command],
     remove: ["mcp", "remove", "--scope", "user", SERVER],
+    signedIn: ["auth", "status"],
+    servers() {
+      const dir = process.env.CLAUDE_CONFIG_DIR || homedir();
+      return (JSON.parse(readFileSync(join(dir, ".claude.json"), "utf8")) as { mcpServers?: unknown }).mcpServers;
+    },
   },
   codex: {
-    add: (command) => ["mcp", "add", SERVER, "--", ...command],
+    add: (command, env = {}) => ["mcp", "add", SERVER, ...Object.entries(env).flatMap(([key, value]) => ["--env", `${key}=${value}`]), "--", ...command],
     remove: ["mcp", "remove", SERVER],
+    signedIn: ["login", "status"],
+    servers: () => parse(readFileSync(codexConfigPath(), "utf8")).mcp_servers,
     after() {
-      const path = codexConfigPath();
-      writeFileSync(path, withCodexTimeouts(readFileSync(path, "utf8")));
+      // The real path: some people keep this file somewhere else and link to it.
+      const path = realpathSync(codexConfigPath());
+      const before = readFileSync(path, "utf8");
+      const after = withCodexTimeouts(before);
+      if (after === before) return;
+      // It can hold keys: the new file stays as private as the old one.
+      const temporary = `${path}.agentcut`;
+      try {
+        writeFileSync(temporary, after, { mode: statSync(path).mode & 0o777 });
+        renameSync(temporary, path);
+      } finally {
+        rmSync(temporary, { force: true });
+      }
     },
   },
 };
+
+export interface AgentStatus {
+  id: string;
+  product: string;
+  installUrl: string;
+  found: boolean;
+  path: string | null;
+  version: string | null;
+  signedIn: boolean;
+  connected: boolean;
+}
+
+/** The agent's saved Agentcut entry. */
+function savedEntry(id: string) {
+  try {
+    return (COMMANDS[id].servers() as Record<string, { command?: unknown; args?: unknown; env?: Record<string, string> }> | undefined)?.[SERVER] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether that entry mentions this file. A config may write \\ or / in it. */
+function entryUses(id: string, file: string) {
+  const plain = (value: string) => value.replace(/[\\/]+/g, "/");
+  return plain(JSON.stringify(savedEntry(id) ?? "")).includes(plain(file));
+}
+
+/** The Node.js in the entry is gone: some systems keep each version in its own folder, and an update removes it. */
+function lostNode(id: string) {
+  const command = savedEntry(id)?.command;
+  return typeof command === "string" && isAbsolute(command) && !existsSync(command);
+}
+const isConnected = (id: string) => existsSync(launcherPath()) && entryUses(id, launcherPath()) && !lostNode(id);
+
+/** Connects agents again whose saved Node.js is gone. Reads two files when there is nothing to do. */
+export function repairConnections() {
+  for (const id of Object.keys(COMMANDS)) {
+    if (!existsSync(launcherPath()) || !entryUses(id, launcherPath()) || !lostNode(id)) continue;
+    const [agent] = chosenAgents(id);
+    if (agent?.found && agent.path) register(id, agent.path);
+  }
+}
+
+/** For the app's setup screen: which agents are here, signed in and connected. */
+export function agentStatuses(): AgentStatus[] {
+  return chosenAgents().map(({ id, product, installUrl, found, path, version }) => ({
+    id, product, installUrl, found, path, version,
+    signedIn: Boolean(found && path && runAgent(path, COMMANDS[id].signedIn).status === 0),
+    connected: found && isConnected(id),
+  }));
+}
 
 export interface AgentConnection {
   agent: AgentInfo;
@@ -119,6 +201,30 @@ export interface AgentConnection {
 
 function chosenAgents(id?: string) {
   return AGENTS.filter((agent) => !id || agent.id === id).map((agent) => detectAgent(agent));
+}
+
+/** Returns what went wrong, or null. */
+function register(id: string, path: string): string | null {
+  const commands = COMMANDS[id];
+  const before = savedEntry(id);
+  // `add` refuses a name that exists; removing one that doesn't is harmless.
+  runAgent(path, commands.remove);
+  const result = runAgent(path, commands.add([process.execPath, launcherPath()]));
+  if (result.status !== 0) {
+    if (typeof before?.command === "string" && !savedEntry(id)) {
+      runAgent(path, commands.add([before.command, ...(Array.isArray(before.args) ? before.args.map(String) : [])], before.env));
+      try {
+        commands.after?.();
+      } catch {}
+    }
+    return (result.stderr || result.stdout || result.error?.message || "It refused the connection.").trim().slice(-400);
+  }
+  try {
+    commands.after?.();
+  } catch (error) {
+    return `Connected, but its time limits weren't set: ${(error as Error).message}`;
+  }
+  return null;
 }
 
 /** Add Agentcut to every installed agent (or just one). Running it again updates the entry. */
@@ -135,25 +241,16 @@ export function connectAgents(options: { agent?: string; dir: string }): AgentCo
   }
   return agents.map((agent) => {
     if (!agent.found || !agent.path) return { agent, ok: false, error: agent.error || "Not installed." };
-    const commands = COMMANDS[agent.id];
-    // `add` refuses a name that exists; removing one that doesn't is harmless.
-    runAgent(agent.path, commands.remove);
-    const result = runAgent(agent.path, commands.add([process.execPath, launcherPath()]));
-    if (result.status !== 0) {
-      return { agent, ok: false, error: (result.stderr || result.stdout || result.error?.message || "It refused the connection.").trim().slice(-400) };
-    }
-    try {
-      commands.after?.();
-    } catch (error) {
-      return { agent, ok: false, error: `Connected, but its time limits weren't set: ${(error as Error).message}` };
-    }
-    return { agent, ok: true };
+    const error = register(agent.id, agent.path);
+    return error ? { agent, ok: false, error } : { agent, ok: true };
   });
 }
 
 export function disconnectAgents(options: { agent?: string }): AgentConnection[] {
   return chosenAgents(options.agent)
     .filter((agent) => agent.found && agent.path)
+    // Uninstalling the app keeps a connection that `npx agentcut connect` made.
+    .filter((agent) => !desktopApp || entryUses(agent.id, process.execPath))
     .map((agent) => {
       const result = runAgent(agent.path!, COMMANDS[agent.id].remove);
       const output = `${result.stderr ?? ""}${result.stdout ?? ""}`;

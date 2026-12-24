@@ -74,6 +74,9 @@ export class TranscriptionService {
       }),
     );
   }
+  isActive() {
+    return [...this.jobs.values()].some((job) => job.active);
+  }
   cancel(id: string) {
     const job = this.jobs.get(id);
     if (!job?.active) return { cancelled: false };

@@ -235,6 +235,29 @@ Project files stay local unless you choose to share them with a link.
 3. Open https://agentcut.synteq.app/studio in Chrome and start chatting. When Chrome asks to let the page
    access devices on your local network, click **Allow**: that is how the page reaches the helper.
 
+### Use it from your own agent
+
+Connect Agentcut once, then ask Claude Code or Codex for videos from any folder:
+
+```bash
+npx -y agentcut connect      # every agent you have; --agent claude or --agent codex for one
+```
+
+Start a new session in your agent and say, for example:
+
+- "Create a 20 second video about my bakery using Agentcut"
+- "Open my bakery project in Agentcut"
+- "Open C:\Videos\holiday.mp4 in Agentcut and cut the pauses"
+
+Agentcut starts by itself in the background and opens in your default browser, which needs to be Chrome or another
+Chromium browser. It stops after 20 minutes without an open page, work or requests. Your agent asks before it uses
+Agentcut's tools, as with any other tool. If your projects aren't in `~/Agentcut`, add `--dir <path>`.
+
+```bash
+npx -y agentcut stop         # stop the background Agentcut now
+npx -y agentcut disconnect   # remove Agentcut from your agents
+```
+
 Helper options:
 
 ```bash

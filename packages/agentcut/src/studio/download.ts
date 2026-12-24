@@ -126,7 +126,7 @@ export function sniffMedia(head: Buffer): SniffedMedia | null {
   return null;
 }
 
-function sniffFile(file: string) {
+export function sniffFile(file: string) {
   const head = Buffer.alloc(64);
   const fd = openSync(file, "r");
   try {

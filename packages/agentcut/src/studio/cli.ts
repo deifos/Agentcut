@@ -1,16 +1,22 @@
 #!/usr/bin/env node
 // `npx -y agentcut` — the local half of Agentcut.
-import { BridgeTakeoverError, setBridgeExtension, startOwnedBridge } from "../bridge.js";
+import { BridgeTakeoverError, setBridgeExtension, startOwnedBridge, stopBackgroundHelper } from "../bridge.js";
 import { getConfig, PACKAGE_VERSION } from "../config.js";
 import { debugLog } from "../log.js";
 import { AGENTS, getAgent } from "./agents/index.js";
 import { claudeSandboxAvailable } from "./agents/claude.js";
+import { connectAgents, disconnectAgents, refreshInstall } from "./connect.js";
 import { DEFAULT_ALLOWED_ORIGINS, STUDIO_APP_URL, StudioHost } from "./host.js";
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { defaultWorkspaceDir, scaffoldWorkspace, type WorkspacePaths } from "./workspace.js";
 
+const COMMANDS = ["connect", "disconnect", "stop", "mcp"] as const;
+
 interface CliOptions {
+  command: (typeof COMMANDS)[number] | null;
+  /** Started by a connected agent (./autostart.ts). */
+  background: boolean;
   dir: string;
   allowBash: boolean;
   origins: string[];
@@ -24,6 +30,8 @@ interface CliOptions {
 
 function parseArgs(argv: string[]): CliOptions {
   const options: CliOptions = {
+    command: null,
+    background: false,
     dir: process.env.AGENTCUT_DIR || defaultWorkspaceDir(),
     allowBash: true,
     origins: [],
@@ -34,6 +42,11 @@ function parseArgs(argv: string[]): CliOptions {
     help: false,
     version: false,
   };
+  const command = COMMANDS.find((name) => name === argv[0]);
+  if (command) {
+    options.command = command;
+    argv = argv.slice(1);
+  }
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     const next = () => {
@@ -48,6 +61,7 @@ function parseArgs(argv: string[]): CliOptions {
     else if (arg.startsWith("--port=")) process.env.AGENTCUT_PORT = arg.slice(7);
     else if (arg === "--origin") options.origins.push(next());
     else if (arg.startsWith("--origin=")) options.origins.push(arg.slice(9));
+    else if (arg === "--background") options.background = true;
     else if (arg === "--no-bash") options.allowBash = false;
     else if (arg === "--add-dir") options.addDirs.push(next());
     else if (arg.startsWith("--add-dir=")) options.addDirs.push(arg.slice(10));
@@ -82,6 +96,11 @@ your video workspace, live bundles for the preview, and a coding agent for chat
 (${AGENTS.map((agent) => agent.product).join(" or ")}: whichever you have; switch in the chat).
 
 Usage: npx -y agentcut [options]
+       npx -y agentcut connect       Use Agentcut from your own ${AGENTS.map((agent) => agent.product).join(" or ")}: ask it to
+                                     "create a video about ... using Agentcut" in any folder
+                                     (--agent <id> for one of them, --dir <path> for your workspace)
+       npx -y agentcut disconnect    Undo that
+       npx -y agentcut stop          Stop the Agentcut a connected agent started in the background
 
   --dir <path>      Workspace folder (default: ~/Agentcut)
   --port <n>        Bridge port (default 32118)
@@ -122,6 +141,46 @@ function resolveReadFolders(paths: WorkspacePaths, add: string[], remove: string
   return folders;
 }
 
+/** `agentcut connect` and `agentcut disconnect`. */
+function changeConnection(options: CliOptions) {
+  const connecting = options.command === "connect";
+  const results = connecting
+    ? connectAgents({ agent: options.agent, dir: resolve(options.dir) })
+    : disconnectAgents({ agent: options.agent });
+  const lines = results.map(({ agent, ok, error }) =>
+    ok
+      ? `  ${agent.product.padEnd(11)} ${connecting ? "connected" : "disconnected"}`
+      : `  ${agent.product.padEnd(11)} ${agent.found ? `failed: ${error}` : `not found (install from ${agent.installUrl} and log in)`}`,
+  );
+  const done = results.some((result) => result.ok);
+  if (connecting && done) {
+    lines.push(
+      "",
+      `  Workspace   ${resolve(options.dir)}`,
+      "",
+      "  Start a new session in your agent, then ask for example:",
+      '    "Create a 20 second video about my bakery using Agentcut"',
+      '    "Open holiday.mp4 in Agentcut"',
+      "  Agentcut starts by itself and opens in your browser.",
+    );
+  }
+  if (!results.length) lines.push("  No coding agent found.");
+  process.stdout.write(`\n${lines.join("\n")}\n\n`);
+  if (!done) process.exitCode = 1;
+}
+
+async function stopHelper() {
+  const messages = {
+    stopped: "Agentcut stopped.",
+    busy: "Agentcut didn't stop in time. Try again in a moment.",
+    window: "Agentcut runs in its own window. Press Ctrl+C there to stop it.",
+    none: "Agentcut isn't running.",
+  };
+  const result = await stopBackgroundHelper(true);
+  process.stdout.write(`${messages[result]}\n`);
+  if (result === "busy" || result === "window") process.exitCode = 1;
+}
+
 async function main() {
   const options = parseArgs(process.argv.slice(2));
   if (options.help) {
@@ -133,10 +192,24 @@ async function main() {
     return;
   }
 
+  if (options.command === "mcp") {
+    await import("../index.js");
+    return;
+  }
+  if (options.command === "stop") return stopHelper();
+  if (options.command) return changeConnection(options);
+
+  // A helper started by a connected agent makes way for one with a window, unless it is working.
+  if (!options.background && (await stopBackgroundHelper()) === "busy") {
+    process.stderr.write("Agentcut is working in the background for your agent. Wait for it to finish, or stop it with: npx -y agentcut stop\n");
+    process.exit(1);
+  }
+  refreshInstall();
   const { paths, created } = scaffoldWorkspace(options.dir);
   const readFolders = resolveReadFolders(paths, options.addDirs, options.removeDirs);
   const { port } = getConfig();
-  const host = new StudioHost({
+  const host: StudioHost = new StudioHost({
+    background: options.background ? { stop: () => void shutdown() } : undefined,
     paths,
     port,
     allowBash: options.allowBash,
@@ -145,6 +218,13 @@ async function main() {
     agent: options.agent,
     allowedOrigins: [...DEFAULT_ALLOWED_ORIGINS, ...options.origins],
   });
+  let stopping = false;
+  const shutdown = async () => {
+    if (stopping) return;
+    stopping = true;
+    await host.stop();
+    process.exit(0);
+  };
   setBridgeExtension(host);
 
   try {
@@ -202,13 +282,6 @@ async function main() {
   ];
   process.stdout.write(`${lines.join("\n")}\n`);
 
-  let stopping = false;
-  const shutdown = async () => {
-    if (stopping) return;
-    stopping = true;
-    await host.stop();
-    process.exit(0);
-  };
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
 }

@@ -6,7 +6,8 @@ import { referenceInspection } from "./references.js";
 import { cloneSetupInput, referenceComparison, referenceMeasurement } from "./reference-tools.js";
 import { referenceRecipeSchema } from "./reference-recipe.js";
 import { viralSearchInput } from "./monid/service.js";
-import { callEditor, persistAgentFrameResult } from "../bridge.js";
+import { callEditor as callBridge, persistAgentFrameResult } from "../bridge.js";
+import { autostartEnabled, ensureHelper, ensurePage } from "./autostart.js";
 import { releaseInput, releaseAction, releasePlan } from "./release-video.js";
 import { readBatch, type ReadResult } from "./read-batch.js";
 import { reviewPlan } from "./review-plan.js";
@@ -27,6 +28,29 @@ const projectPath = z
   .describe('A project file ("assets/voice.wav") or a library file ("library:sfx/whoosh.wav").');
 
 const MINUTE = 60_000;
+
+/** Calls the page or the helper. For the user's own agent, first starts whichever of them is missing. */
+async function callEditor(method: string, params: unknown, options?: Parameters<typeof callBridge>[2]) {
+  if (autostartEnabled()) {
+    // Status only reports: it must not open a browser window.
+    const needsPage = (method.startsWith("studio_") && method !== "studio_page_status") || method === "studio.local.transcribe";
+    const wanted = (params as { project?: unknown } | null)?.project;
+    if (needsPage) await ensurePage(typeof wanted === "string" ? wanted : undefined);
+    else await ensureHelper();
+  }
+  return callBridge(method, params, options);
+}
+
+/** Show a project to the user. It is saved either way, so a page that won't open is a note, not a failure. */
+async function show(project: string) {
+  try {
+    await ensurePage(project);
+    await callBridge("studio.local.open_project", { project }, { timeoutMs: 15_000 });
+    return { shown: true };
+  } catch (error) {
+    return { shown: false, note: error instanceof Error ? error.message : String(error) };
+  }
+}
 
 class VisualResult {
   constructor(readonly value: unknown, readonly images: { type: "image"; mimeType: string; data: string }[]) {}
@@ -195,7 +219,7 @@ export function registerStudioTools(server: McpServer) {
     async (args) => {
       const created = await callEditor("studio.local.create_project", { ...args, fromProject: process.env.AGENTCUT_PROJECT }, { timeoutMs: 30_000 }) as { slug: string };
       if (process.env.AGENTCUT_PROJECT) process.env.AGENTCUT_PROJECT = created.slug;
-      return created;
+      return autostartEnabled() ? { ...created, ...(await show(created.slug)) } : created;
     },
   );
 
@@ -204,8 +228,30 @@ export function registerStudioTools(server: McpServer) {
     "agentcut_open_project",
     "Switch the user's studio page to another project.",
     { project: z.string().min(1) },
-    async (args) => page("studio_open_project", args, 2 * MINUTE),
+    async (args) => {
+      if (autostartEnabled()) {
+        await callEditor("studio.local.open_project", args, { timeoutMs: 15_000 });
+        await ensurePage(args.project);
+        // Again for a page that has only just connected: it may have opened its last project.
+        await callBridge("studio.local.open_project", args, { timeoutMs: 15_000 });
+      }
+      return page("studio_open_project", args, 2 * MINUTE);
+    },
   );
+
+  // For the user's own agent only: the studio's chat already has its project, and its sandbox must not
+  // reach files elsewhere on the computer through the helper.
+  if (autostartEnabled()) {
+    defineTool(server, "agentcut_list_projects", "The user's Agentcut projects, newest first, and which one is open. Use it to find a project they name, then agentcut_open_project.", {},
+      async () => callEditor("studio.local.list_projects", {}, { timeoutMs: 15_000 }));
+    defineTool(server, "agentcut_import_media",
+      "Open a video, audio or image file from the user's computer in Agentcut. Copies it; the original stays where it is. Without project it makes a new one: for a video, sized to it with the footage already on the timeline. With project it only adds the file to that project's assets. Import only files the user asked for.",
+      { path: z.string().min(1).describe("The file's full path."), project, name: z.string().optional().describe("Name for the new project. Defaults to the file's name.") },
+      async (args) => {
+        const imported = await callEditor("studio.local.import_media", args, { timeoutMs: 10 * MINUTE }) as { slug: string };
+        return { ...imported, ...(args.project ? {} : await show(imported.slug)) };
+      });
+  }
 
   defineTool(
     server,

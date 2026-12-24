@@ -1,11 +1,12 @@
 import { mkdirSync, readFileSync, watch, writeFileSync, type FSWatcher } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
-import { callEditor, getEditorSession, sendToEditor, type BridgeExtension } from "../bridge.js";
+import { bridgeActivity, callEditor, getEditorSession, sendToEditor, type BridgeExtension } from "../bridge.js";
 import { TranscriptionService, transcriptionSettings, saveTranscriptionKey, removeTranscriptionKey, preferTranscription } from "./transcription/service.js";
 import type { TranscriptionInput } from "./transcription/types.js";
 import { PACKAGE_VERSION } from "../config.js";
 import { downloadMedia, type DownloadMediaInput } from "./download.js";
+import { copyIntoProject, localMedia, probeFootage } from "./import-media.js";
 import { generateMusic, musicOptions, type GenerateMusicInput } from "./music.js";
 import { debugLog } from "../log.js";
 import { buildProjectBundle, buildRenderEntrySource, type BundleState } from "./bundler.js";
@@ -61,6 +62,7 @@ import {
 } from "./voice.js";
 import { studioMcpServer, type WorkspacePaths } from "./workspace.js";
 import { ReleaseVideos } from "./release-video.js";
+import { STUDIO_APP_URL } from "./urls.js";
 import { listMcpFiles, readMcpFile, writeMcpFile, copyMcpFile, type McpFileScope } from "./mcp-files.js";
 import { deleteEditingStyle, installCommunityStyle, saveEditingStyle } from "./editing-styles.js";
 import { makeEditingStyleDemo } from "./editing-style-demo.js";
@@ -70,8 +72,8 @@ import { exportQuality } from "./export-quality.js";
 import { exportResolution } from "./export-resolution.js";
 import { cancelResize, resizeRender, resizeRunning, resizeSlug } from "./resize-render.js";
 
+export { STUDIO_APP_URL };
 /** The hosted studio page, plus `npm run dev` of this repo. More with --origin or AGENTCUT_ORIGINS. */
-export const STUDIO_APP_URL = "https://agentcut.synteq.app";
 export const DEFAULT_ALLOWED_ORIGINS = [STUDIO_APP_URL, "http://localhost:3000", "http://127.0.0.1:3000"];
 
 export interface StudioHostOptions {
@@ -85,6 +87,8 @@ export interface StudioHostOptions {
   shellDomains?: string[];
   /** Agent used when the page doesn't pick one (an id from ./agents); else the first one installed. */
   agent?: string;
+  /** Started for an outside agent: no window, and it stops when nobody has needed it for a while. */
+  background?: { stop(): void };
 }
 
 interface PageSession {
@@ -123,6 +127,8 @@ function sanitizeDiscoveryMetadata(value: unknown): ReferenceDiscoveryMetadata |
 
 /** Housekeeping runs at start and this often after (./housekeeping.ts). */
 const HOUSEKEEPING_EVERY_MS = 6 * 60 * 60 * 1000;
+/** A background helper with no page, no work and no tool calls stops after this. */
+const BACKGROUND_IDLE_MS = 20 * 60 * 1000;
 
 export class StudioHost implements BridgeExtension {
   private readonly discoveryPlans = new Map<string, { slug: string; messageId?: string; plan?: ViralSearchParams; cancelled: boolean }>();
@@ -233,6 +239,30 @@ export class StudioHost implements BridgeExtension {
 
   private proxyStore: ProxyStore | null = null;
   private housekeepingTimer: ReturnType<typeof setInterval> | undefined;
+  private idleTimer: ReturnType<typeof setInterval> | undefined;
+  private pageLeftAt = Date.now();
+
+  get background() {
+    return Boolean(this.options.background);
+  }
+
+  private working() {
+    return (
+      bridgeActivity().openCalls > 0 || !this.chat.isIdle() || Boolean(localRenderSlug()) || resizeRunning() ||
+      this.releases.list().some((job) => !["ready", "failed", "cancelled"].includes(job.stage))
+    );
+  }
+
+  requestStop(force: boolean) {
+    if (!this.options.background || (!force && this.working())) return false;
+    setTimeout(() => this.options.background?.stop(), 50);
+    return true;
+  }
+
+  private stopWhenIdle() {
+    const { lastCallAt, pageConnected } = bridgeActivity();
+    if (!pageConnected && Date.now() - Math.max(lastCallAt, this.pageLeftAt) > BACKGROUND_IDLE_MS) this.requestStop(false);
+  }
 
   isOriginAllowed(origin: string | undefined) {
     if (!origin) return true; // local tools (curl, MCP server) send no Origin
@@ -418,8 +448,36 @@ export class StudioHost implements BridgeExtension {
     return { slug, ...paths };
   }
 
+  /** "Open holiday.mp4 in Agentcut": a file on this computer into a project, or into a new one that fits it. */
+  private async importLocalMedia(p: Record<string, unknown>) {
+    const media = await localMedia(p.path);
+    if (p.project !== undefined) {
+      const slug = assertSlug(p.project);
+      const path = await copyIntoProject(this.paths, slug, media);
+      this.emit("studio.assets", { slug, path });
+      return { slug, path, kind: media.kind, next: "The file is in the project's assets. Add it to layers.json where the user wants it." };
+    }
+    const name = typeof p.name === "string" && p.name.trim() ? p.name.trim() : media.name;
+    if (media.kind !== "video") {
+      const { slug } = createProject(this.paths, { name } as CreateProjectInput);
+      const path = await copyIntoProject(this.paths, slug, media);
+      this.emit("studio.projects", { projects: listProjects(this.paths) });
+      return { slug, path, kind: media.kind, created: true, next: "The timeline is empty: build the video around this file." };
+    }
+    const footage = await probeFootage(media.file);
+    const created = this.importFootage({ ...footage, name, extension: media.ext });
+    const path = await copyIntoProject(this.paths, created.slug, media, created.videoPath);
+    writeFileSync(
+      join(projectDir(this.paths, created.slug), "notes.md"),
+      `# ${name}\n\nThe user's own video, opened from their computer and not edited yet (${footage.width}×${footage.height}, ${(footage.durationInFrames / footage.fps).toFixed(1)} s).\n- Video: ${path} on the Footage track\n`,
+    );
+    this.emit("studio.assets", { slug: created.slug, path });
+    return { slug: created.slug, path, kind: media.kind, created: true, ...footage };
+  }
+
   onEditorChange(connected: boolean, session: unknown) {
     const record = asRecord(session);
+    if (!connected) this.pageLeftAt = Date.now();
     this.pageSession = connected && record.workspace === "studio" ? (record as PageSession) : null;
     if (this.pageSession?.activeProject && typeof this.pageSession.activeProject === "string") {
       this.watchProject(this.pageSession.activeProject);
@@ -659,6 +717,27 @@ export class StudioHost implements BridgeExtension {
           this.watchProject(created.slug);
           return { ...created, dir: projectDir(this.paths, created.slug) };
         })();
+      case "studio.local.list_projects":
+        return Promise.resolve({
+          open: this.pageSession?.activeProject ?? null,
+          projects: listProjects(this.paths).map(({ slug, name, updatedAt, durationInFrames, fps }) => ({
+            slug, name, updated: new Date(updatedAt).toISOString(),
+            ...(durationInFrames && fps ? { seconds: Math.round(durationInFrames / fps) } : {}),
+          })),
+        });
+      case "studio.local.open_project":
+        return (async () => {
+          const slug = assertSlug(p.project);
+          if (!listProjects(this.paths).some((project) => project.slug === slug)) {
+            throw new StudioError(`There is no project "${slug}". Call agentcut_list_projects.`, "not_found");
+          }
+          // The user asked for it by name, so the page switches instead of asking.
+          this.emit("studio.open", { slug, from: null });
+          this.watchProject(slug);
+          return { slug, dir: projectDir(this.paths, slug) };
+        })();
+      case "studio.local.import_media":
+        return this.importLocalMedia(p);
       case "studio.local.voice_options":
         return (async () => {
           const options = voiceOptions();
@@ -789,6 +868,10 @@ export class StudioHost implements BridgeExtension {
     this.housekeeping();
     this.housekeepingTimer = setInterval(() => this.housekeeping(), HOUSEKEEPING_EVERY_MS);
     this.housekeepingTimer.unref?.();
+    if (this.options.background) {
+      this.idleTimer = setInterval(() => this.stopWhenIdle(), 60_000);
+      this.idleTimer.unref?.();
+    }
   }
 
   /** Keeps Agentcut's own caches and scratch bounded (./housekeeping.ts). */
@@ -817,6 +900,7 @@ export class StudioHost implements BridgeExtension {
     this.phones.stop();
     await this.phoneBrowser?.close();
     clearInterval(this.housekeepingTimer);
+    clearInterval(this.idleTimer);
     this.watcher?.close();
     this.libraryWatcher?.close();
     this.chat.cancelAll();

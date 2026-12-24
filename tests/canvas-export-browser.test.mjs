@@ -7,6 +7,15 @@ import { fileURLToPath } from "node:url";
 import postcss from "postcss";
 import tailwind from "@tailwindcss/postcss";
 import { findChrome, launchChrome } from "./helpers/chrome.mjs";
+/** The dialog animates when it opens and changes size: measure where it ends. */
+const dialogSettled = (page) => page.evaluate(`(async()=>{
+  const dialog = document.querySelector('[role="dialog"]');
+  for (let height = -1; height !== dialog.getBoundingClientRect().height || dialog.getAnimations().length;) {
+    height = dialog.getBoundingClientRect().height;
+    await new Promise(r=>setTimeout(r,100));
+  }
+})()`);
+
 test(
   "export selection, wide and narrow layout, keyboard overflow, target binding and double click",
   { skip: !findChrome(), timeout: 120000 },
@@ -117,6 +126,7 @@ test(
         `document.querySelector('[aria-label="Export How to use Agentcut"]').click()`,
       );
       await page.evaluate("new Promise(r=>setTimeout(r,300))");
+      await dialogSettled(page);
       const wide = await page.evaluate(
         `(()=>{const d=document.querySelector('[role="dialog"]').getBoundingClientRect();return {width:d.width,areas:[...document.querySelectorAll('[data-slot="scroll-area-viewport"]')].map(e=>({x:e.getBoundingClientRect().x,scroll:e.scrollHeight>e.clientHeight+2,height:e.clientHeight,content:e.scrollHeight}))}})()`,
       );
@@ -372,6 +382,7 @@ test(
         mobile: false,
       });
       await single.evaluate("new Promise(r=>setTimeout(r,200))");
+      await dialogSettled(single);
       const small = await single.evaluate(
         `(()=>{const d=document.querySelector('[role="dialog"]').getBoundingClientRect(),b=document.querySelector('[data-export-actions]').getBoundingClientRect();return {left:d.left,right:d.right,top:d.top,bottom:d.bottom,actionsBottom:b.bottom,overflow:document.querySelector('[role="dialog"]').scrollWidth>document.querySelector('[role="dialog"]').clientWidth}})()`,
       );

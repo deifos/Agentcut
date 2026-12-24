@@ -14,6 +14,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **Post with Rolino** in the browser and Windows app. Pick a rendered video or start an export, then add an editable request to chat. Rolino handles post approval.
+- **Tools → MCP servers** controls access for Claude Code and Codex in each workspace. Configured external servers start off, including previously available servers. Enable a trusted server to allow all its tools from the next message.
+
 ## [0.2.37] - 2026-12-23
 
 ### Added

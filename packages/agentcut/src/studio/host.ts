@@ -11,6 +11,7 @@ import { generateMusic, musicOptions, type GenerateMusicInput } from "./music.js
 import { debugLog } from "../log.js";
 import { buildProjectBundle, buildRenderEntrySource, type BundleState } from "./bundler.js";
 import { detectAgents, getAgent, type AgentInfo } from "./agents/index.js";
+import { mcpAccess } from "./agents/mcp-access.js";
 import { ChatEngine } from "./chat.js";
 import { VideoCreation } from "./video-creation.js";
 import { handleStudioHttp } from "./http.js";
@@ -513,6 +514,8 @@ export class StudioHost implements BridgeExtension {
         this.emit("studio.assets", { slug });
         return result;
       }
+      case "studio.mcp.list": return mcpAccess(String(p.agent), this.paths.root);
+      case "studio.mcp.set": return mcpAccess(String(p.agent), this.paths.root, { name: p.name, enabled: p.enabled });
       case "studio.phone.status": return this.phones.status();
       case "studio.phone.connect": return this.phones.connect(String(p.api ?? ""));
       case "studio.phone.disconnect": return this.phones.disconnect();
@@ -1329,7 +1332,7 @@ export class StudioHost implements BridgeExtension {
       bridgePort: this.options.port,
       // What the page may rely on beyond the basics ("styles": project.json accepts a style;
       // "drawing": chat context takes the pencil's strokes; "share": share links).
-      features: ["feature-launch", "chat-video-creation", "clip-canvas", "project-folders", "styles", "drawing", "share", "person-framing", "transcription-providers", "release-videos", "phone-transfer", "export-quality", "export-resolution", "export-4k", "resize-render", "community-styles"],
+      features: ["mcp-access", "feature-launch", "chat-video-creation", "clip-canvas", "project-folders", "styles", "drawing", "share", "person-framing", "transcription-providers", "release-videos", "phone-transfer", "export-quality", "export-resolution", "export-4k", "resize-render", "community-styles"],
     };
   }
 

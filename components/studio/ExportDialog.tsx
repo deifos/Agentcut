@@ -25,6 +25,7 @@ import {
 import { studioPageWork } from "@/lib/studio/page-work";
 import type { StudioBridge } from "@/lib/studio/bridge";
 import type { ExportJob } from "./useStudioController";
+import { RenderPostButton } from "./McpDialog";
 import { RendersList, rendersFrom, useRenderFileActions } from "./RendersList";
 import type {
   AssetEntry,
@@ -898,6 +899,16 @@ export function ExportDialog({
               <Progress aria-label="Export progress" value={exportPercent} />
             </div>
           ) : null}
+          {!busy && results.length > 0 && (
+            <div className="max-h-32 overflow-y-auto">
+              {results.map(result => result.path && (
+                <div className="flex items-center gap-2" key={`${result.slug}/${result.path}`}>
+                  <span className="min-w-0 flex-1 truncate text-xs">{result.name} · {result.variant}</span>
+                  <div><RenderPostButton slug={result.slug} path={result.path} /></div>
+                </div>
+              ))}
+            </div>
+          )}
           {results.length ? (
             <p
               className="truncate text-xs text-muted-foreground"

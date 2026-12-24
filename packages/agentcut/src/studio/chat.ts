@@ -1,3 +1,4 @@
+import { turnMcpAccess } from "./agents/mcp-access.js";
 import type { TokenUsage } from "./agents/usage.js";
 import { randomUUID } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
@@ -638,6 +639,7 @@ export class ChatEngine {
       images,
       workspace: this.deps.paths.root,
       mcp: { ...this.deps.mcp, env: { ...this.deps.mcp.env, AGENTCUT_PROJECT: slug } },
+      mcpAccess: turnMcpAccess(agent.id, this.deps.paths.root),
       mcpConfigPath: join(configDir, `${slug}.mcp.json`),
       settingsPath: join(configDir, `${slug}.settings.json`),
       allowShell: this.deps.allowBash,

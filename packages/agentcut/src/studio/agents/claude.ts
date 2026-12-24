@@ -82,7 +82,7 @@ const fileRule = (file: string) => absoluteRule(file).slice(0, -3);
 export function claudeSettings(run: Pick<AgentRun, "workspace" | "readDirs" | "shellDomains">, home = homedir()) {
   const secretFolders = SECRET_FOLDERS.map((path) => join(home, path));
   const secretFiles = SECRET_FILES.map((path) => join(home, path));
-  const controlFolders = CONTROL_FOLDERS.map((path) => join(run.workspace, path));
+  const controlFolders = [...CONTROL_FOLDERS.map((path) => join(run.workspace, path)), join(home, ".agentcut", "mcp")];
   const controlFiles = CONTROL_FILES.map((path) => join(run.workspace, path));
   return {
     sandbox: {
@@ -218,7 +218,10 @@ export const claudeAgent: AgentAdapter = {
   settings: claudeSettings,
 
   buildArgs(run: AgentRun) {
-    const tools = run.allowShell ? [...BASE_TOOLS, "Bash"] : BASE_TOOLS;
+    const servers = run.mcpAccess ?? [];
+    const tools = [...BASE_TOOLS, ...(run.allowShell ? ["Bash"] : []),
+      ...servers.filter(s => s.enabled).map(s => `mcp__${s.name}`)];
+
     const args = [
       "-p",
       "--output-format",
@@ -237,6 +240,7 @@ export const claudeAgent: AgentAdapter = {
     for (const dir of run.readDirs) args.push("--add-dir", dir);
     // Extra folders are for reading (e.g. the user's app repo): block Claude's file-edit tools there.
     const deniedTools = [
+      ...servers.filter(s => !s.enabled).map(s => `mcp__${s.name}`),
       ...(!run.allowShell ? ["Bash", "PowerShell", "Monitor"] : []),
       ...run.readDirs.map((dir) => `Edit(${absoluteRule(dir)})`),
     ];

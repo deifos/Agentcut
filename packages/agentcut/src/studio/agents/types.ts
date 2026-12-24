@@ -65,6 +65,7 @@ export interface AgentRun {
   /** The workspace folder (cwd of the process). */
   workspace: string;
   mcp: McpServerSpec;
+  mcpAccess?: { name: string; enabled: boolean }[];
   /** The same server as a Claude-style `{ mcpServers }` JSON file, for CLIs that take one. */
   mcpConfigPath: string;
   /** Where `AgentAdapter.settings` is written before the turn starts. */

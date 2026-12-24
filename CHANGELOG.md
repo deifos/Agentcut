@@ -14,6 +14,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.2.38] - 2026-12-24
+
+This release updates the npm helper. The Windows installer will follow separately.
+
 ### Added
 
 - **Post with Rolino** in the browser and Windows app. Pick a rendered video or start an export, then add an editable request to chat. Rolino handles post approval.
@@ -861,7 +865,8 @@ First release: an open-source video studio you edit by chatting with Claude Code
 preview, timeline and inspector, browser and local export, motion component library, templates and video
 styles, voice-over and music with your own keys, and the `agentcut` helper with its MCP tools.
 
-[Unreleased]: https://github.com/deifos/Agentcut/compare/v0.2.33...HEAD
+[Unreleased]: https://github.com/deifos/Agentcut/compare/v0.2.38...HEAD
+[0.2.38]: https://github.com/deifos/Agentcut/compare/13abdf2...v0.2.38
 [0.2.33]: https://github.com/deifos/Agentcut/compare/v0.2.32...v0.2.33
 [0.2.32]: https://github.com/deifos/Agentcut/compare/v0.2.31...v0.2.32
 [0.2.31]: https://github.com/deifos/Agentcut/compare/v0.2.30...v0.2.31

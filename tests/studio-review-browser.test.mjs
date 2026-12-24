@@ -11,7 +11,7 @@ before(async () => {
   if (skip) return;
   const bundle = await build({ entryPoints: [fileURLToPath(new URL("./fixtures/studio-review-page.tsx", import.meta.url))],
     bundle: true, write: false, format: "esm", platform: "browser", jsx: "automatic",
-    define: { "process.env.NODE_ENV": '"production"' }, logLevel: "error", tsconfigRaw: "{}",
+    define: { "process.env.NODE_ENV": '"production"', "process.env": "{}" }, logLevel: "error", tsconfigRaw: "{}",
     alias: { "@": fileURLToPath(new URL("..", import.meta.url)).replace(/[\\/]$/, "") } });
   server = createServer((req, res) => {
     res.setHeader("content-type", req.url === "/page.js" ? "text/javascript" : "text/html");

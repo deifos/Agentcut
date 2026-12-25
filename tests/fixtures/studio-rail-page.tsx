@@ -58,14 +58,14 @@ const bridge = {
         {
           slug: "a",
           title: "Tutorial",
-          clip: "one",
+          clip: "a",
           version: "Original",
           sources: [],
         },
         {
           slug: "b",
           title: "Launch",
-          clip: "two",
+          clip: "b",
           version: "Original",
           sources: [],
         },

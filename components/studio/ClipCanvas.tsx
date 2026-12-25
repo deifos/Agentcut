@@ -24,6 +24,7 @@ import { buildInputProps } from "@/lib/studio/composition-props";
 import type { TimelineThumbSource } from "./timeline-thumbs";
 import type { StudioLayers, AssetEntry } from "@/lib/studio/types";
 import { videoPoster } from "@/lib/studio/video-poster";
+import { CARD_STEP, freeCardSlot } from "@/lib/studio/canvas-layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -42,18 +43,13 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
-import {
-  Select,
-  SelectTrigger,
-  SelectValue,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-} from "@/components/ui/select";
+import { RadioGroup, RadioGroupRow } from "@/components/ui/radio-group";
 import { confirmDestructive } from "./ConfirmHost";
 import Image from "next/image";
 
 const CARD_POSTER_EDGE = 1024;
+// Card pictures by project, kept while the page is open: only the open video can draw a new one.
+const cardStills = new Map<string, string>();
 
 interface Source {
   recording?: boolean;
@@ -91,16 +87,19 @@ type Card = Node<
   {
     title: string;
     source?: boolean;
+    /** A copy shows the video it was copied from under its own name. */
+    copyOf?: string;
+    hasCopies?: boolean;
+    /** A card with no saved position goes next to this one: the video it was copied from. */
+    anchor?: string;
     hide?: () => void;
-    remove?: (all: boolean) => void;
+    remove?: () => void;
     ratio?: number;
     active?: boolean;
     still?: string;
     poster?: Poster;
     duration?: number;
-    versions?: Cut[];
     current?: string;
-    open?: (slug: string) => void;
     preview?: (bounds: DOMRect) => void;
   },
   "card"
@@ -142,7 +141,8 @@ function CanvasCard({ data }: NodeProps<Card>) {
   const ratio = data.ratio ?? 16 / 9;
   return (
     <div
-      style={{ width: Math.min(192, 148 * ratio + 10) }}
+      // A tall video keeps its narrow picture. The card stays wide enough to read its name.
+      style={{ width: Math.max(136, Math.min(192, 148 * ratio + 10)) }}
       className={`overflow-hidden rounded-xl border bg-background p-1 shadow-sm ${data.active ? "ring-2 ring-violet-500" : "border-border"}`}
     >
       <Handle
@@ -150,9 +150,10 @@ function CanvasCard({ data }: NodeProps<Card>) {
         position={data.source ? Position.Right : Position.Left}
         isConnectable={false}
       />
+      {data.hasCopies && <Handle type="source" position={Position.Right} isConnectable={false} />}
       <div
-        style={{ aspectRatio: ratio }}
-        className="relative flex items-center justify-center overflow-hidden rounded-lg bg-muted text-muted-foreground"
+        style={{ aspectRatio: ratio, width: Math.min(182, 148 * ratio) }}
+        className="relative mx-auto flex items-center justify-center overflow-hidden rounded-lg bg-muted text-muted-foreground"
       >
         {data.still ? <Image draggable={false} alt="" width={160} height={90} unoptimized src={data.still} className="size-full object-cover" /> :
           <Thumb key={JSON.stringify(data.poster)} poster={data.poster} />}
@@ -204,48 +205,21 @@ function CanvasCard({ data }: NodeProps<Card>) {
                     Hide source from canvas
                   </DropdownMenuItem>
                 ) : (
-                  <>
-                    {(data.versions?.length ?? 0) > 1 && (
-                      <DropdownMenuItem
-                        variant="destructive"
-                        onSelect={() => data.remove?.(false)}
-                      >
-                        Delete this version
-                      </DropdownMenuItem>
-                    )}
-                    <DropdownMenuItem
-                      variant="destructive"
-                      onSelect={() => data.remove?.(true)}
-                    >
-                      Delete clip
-                    </DropdownMenuItem>
-                  </>
+                  <DropdownMenuItem variant="destructive" onSelect={data.remove}>
+                    Delete video
+                  </DropdownMenuItem>
                 )}
               </DropdownMenuGroup>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
       </div>
-      {data.versions && data.versions.length > 1 && (
-        <div className="nodrag nopan" onClick={(e) => e.stopPropagation()}>
-          <Select value={data.current} onValueChange={data.open}>
-            <SelectTrigger
-              size="sm"
-              className="w-full"
-              aria-label={`Version of ${data.title}`}
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                {data.versions.map((v) => (
-                  <SelectItem key={v.slug} value={v.slug}>
-                    {v.version}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
+      {data.copyOf && (
+        <div
+          className="truncate px-1.5 pb-1 text-[10px] text-muted-foreground"
+          title={`Copy of ${data.copyOf}`}
+        >
+          Copy of {data.copyOf}
         </div>
       )}
     </div>
@@ -253,6 +227,13 @@ function CanvasCard({ data }: NodeProps<Card>) {
 }
 // Position changes move the wrapper. The card contents depend only on its data.
 const nodeTypes = { card: memo(CanvasCard, (previous, next) => previous.data === next.data) };
+
+type NewVideo = "blank" | "assets" | "copy";
+
+/** The name the project list uses: a copy adds its own name to the video it came from. */
+function fullName(cut: Cut) {
+  return cut.slug === cut.clip ? cut.title : cut.title + " · " + cut.version;
+}
 
 type Props = {
   activeSize?: FrameSize;
@@ -347,16 +328,12 @@ function Board({
       return {};
     }
   });
-  const [draft, setDraft] = useState<{
-    slug: string;
-    kind: "clip" | "version";
-  } | null>(null);
+  const [draft, setDraft] = useState<{ slug: string; kind: NewVideo } | null>(null);
   const form = draft?.slug === slug ? draft.kind : null;
-  const [lastVersions, setLastVersions] = useState<Record<string, string>>({});
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const gate = useRef(false);
-  const [stills, setStills] = useState<Record<string, string>>({});
+  const [stills, setStills] = useState<Record<string, string>>(() => Object.fromEntries(cardStills));
   const project = thumbSource?.project;
   const variant = thumbSource?.variant;
   const loaded = thumbSource?.loaded;
@@ -367,14 +344,17 @@ function Board({
     if (!visual) return;
     const controller = new AbortController();
     const frame = Math.min(project.durationInFrames - 1, visual.from + Math.min(Math.floor(visual.duration / 2), project.fps));
-    void sceneStill(loaded, buildInputProps(slug, project, layers, variant), frame, controller.signal, CARD_POSTER_EDGE).then(src => {
-      if (src && !controller.signal.aborted) setStills(previous => ({ ...previous, [slug]: src }));
+    void sceneStill(loaded, buildInputProps(slug, project, layers, variant), frame, controller.signal, CARD_POSTER_EDGE, "card").then(src => {
+      if (!src || controller.signal.aborted) return;
+      cardStills.set(slug, src);
+      setStills(previous => ({ ...previous, [slug]: src }));
     });
     return () => controller.abort();
   }, [slug, project, variant, layers, loaded]);
   const render = assets.filter(file => file.kind === "video" && file.path.startsWith("renders/"))
     .sort((a,b) => b.updatedAt - a.updatedAt)[0];
-  const groups = new Map<string, Cut[]>();
+  // A video and its copies share `clip`. Each one is a card. The original leads its family.
+  const families = new Map<string, Cut[]>();
   for (const cut of board.cuts) {
     if (
       cut.sourceOnly &&
@@ -383,8 +363,12 @@ function Board({
       )
     )
       continue;
-    groups.set(cut.clip, [...(groups.get(cut.clip) ?? []), cut]);
+    const family = families.get(cut.clip) ?? [];
+    if (cut.slug === cut.clip) family.unshift(cut);
+    else family.push(cut);
+    families.set(cut.clip, family);
   }
+  const videos = [...families.values()].flat();
   const hiddenKey = key + ".hiddenSources";
   const [hidden, setHidden] = useState<string[]>(() => {
     try {
@@ -400,29 +384,24 @@ function Board({
       localStorage.setItem(hiddenKey, JSON.stringify(ids));
     } catch {}
   }
-  async function remove(cut: Cut, targets: Cut[], wholeClip: boolean) {
-    const label = wholeClip ? "Delete clip" : "Delete version";
-    const title = wholeClip ? cut.title : cut.title + " · " + cut.version;
+  async function remove(cut: Cut) {
+    const copies = videos.filter((other) => other.clip === cut.slug && other.slug !== cut.slug).length;
     const confirmed = await confirmDestructive({
-      title: `${label} “${title}”?`,
-      description: `Permanently deletes ${targets.length > 1 ? "all " + targets.length + " versions and their" : "this edit and its"} project files, local assets, chat, and exports.`,
-      action: label,
+      title: `Delete video “${fullName(cut)}”?`,
+      description:
+        "Permanently deletes this video's project files, local assets, chat, and exports." +
+        (copies ? ` Its ${copies === 1 ? "copy stays" : copies + " copies stay"} on the canvas.` : ""),
+      action: "Delete video",
     });
     if (!confirmed || getActive() !== slug) return;
-    const ids = new Set(targets.map((target) => target.slug));
-    const survivors = board.cuts.filter((c) => !ids.has(c.slug));
+    const survivors = board.cuts.filter((c) => c.slug !== cut.slug);
     const next = survivors.find((c) => c.clip === cut.clip) ?? survivors[0];
-    // Delete the active edit last so navigation can stay on this canvas.
-    for (const target of [...targets].sort(
-      (a, b) => Number(a.slug === getActive()) - Number(b.slug === getActive()),
-    )) {
-      if (!(await deleteCut(target.slug, next?.slug))) break;
-    }
+    await deleteCut(cut.slug, next?.slug);
   }
   // The helper also indexes timeline assets for the agent. Only source recordings
   // and independent edits belong on the board once the workspace contains a video.
   const recordings = board.sources.filter(source =>
-    groups.size === 0 || source.recording || source.path.startsWith("assets/canvas-sources/") ||
+    families.size === 0 || source.recording || source.path.startsWith("assets/canvas-sources/") ||
     source.path.startsWith("library:canvas/")
   );
   const visibleSources = recordings.filter(source => !hidden.includes(source.id));
@@ -441,57 +420,82 @@ function Board({
           : undefined,
       },
     }));
-  const edges = [];
-  for (const [index, [clip, versions]] of [...groups].entries()) {
-    const cut =
-      versions.find((v) => v.slug === slug) ??
-      versions.find((v) => v.slug === lastVersions[clip]) ??
-      versions[0];
-    const size = cut.slug === slug ? (activeSize ?? cut.size) : cut.size;
-    nodes.push({
-      id: clip,
-      type: "card",
-      position: {
-        x: (visibleSources.length ? 270 : 0) + (index % 3) * 220,
-        y: Math.floor(index / 3) * 225,
-      },
-      ariaLabel: cut.title,
-      data: {
-        title: cut.title,
-        ratio: size && size.width / size.height,
-        duration: cut.seconds,
-        still: stills[cut.slug],
-        poster: cut.poster ?? (cut.slug === slug && render ? { project: slug, path: render.path, seconds: 1 } : undefined),
-        active: cut.slug === slug,
-        versions,
-        remove: (all) => void remove(cut, all ? versions : [cut], all),
-        current: cut.slug,
-        open: (next) => {
-          setLastVersions((old) => ({ ...old, [clip]: next }));
-          void open(next);
+  const edges: Edge[] = [];
+  // Three cards to a row. A family stays on one row when it fits.
+  const left = visibleSources.length ? 270 : 0;
+  let column = 0;
+  let row = 0;
+  for (const family of families.values()) {
+    if (column && column + family.length > 3) {
+      column = 0;
+      row++;
+    }
+    const original = family[0].slug === family[0].clip ? family[0] : undefined;
+    for (const cut of family) {
+      if (column === 3) {
+        column = 0;
+        row++;
+      }
+      const copy = cut.slug !== cut.clip;
+      const size = cut.slug === slug ? (activeSize ?? cut.size) : cut.size;
+      nodes.push({
+        id: cut.slug,
+        type: "card",
+        position: { x: left + column * CARD_STEP.x, y: row * CARD_STEP.y },
+        ariaLabel: fullName(cut),
+        data: {
+          title: copy ? cut.version : cut.title,
+          copyOf: copy ? cut.title : undefined,
+          hasCopies: cut === original && family.length > 1,
+          anchor: copy && original ? original.slug : undefined,
+          ratio: size && size.width / size.height,
+          duration: cut.seconds,
+          still: stills[cut.slug],
+          poster: cut.poster ?? (cut.slug === slug && render ? { project: slug, path: render.path, seconds: 1 } : undefined),
+          active: cut.slug === slug,
+          remove: () => void remove(cut),
+          current: cut.slug,
+          preview: async (bounds) => {
+            if (getActive() !== cut.slug) await open(cut.slug);
+            if (getActive() === cut.slug) preview(cut.slug, bounds);
+          },
         },
-        preview: async (bounds) => {
-          if (getActive() !== cut.slug) await open(cut.slug);
-          if (getActive() === cut.slug) preview(cut.slug, bounds);
-        },
-      },
-    });
-    if (cut.slug !== slug) continue;
-    for (const source of cut.sources.filter((id) => visibleIds.has(id)))
-      edges.push({
-        id: JSON.stringify([source, clip]),
-        source: "src:" + source,
-        target: clip,
-        style: { stroke: "#9678d4" },
       });
+      column++;
+      if (copy && original)
+        edges.push({
+          id: JSON.stringify(["copy", cut.slug]),
+          source: original.slug,
+          target: cut.slug,
+          style: { stroke: "#8b8b8b", strokeDasharray: "4 4" },
+        });
+      if (cut.slug !== slug) continue;
+      for (const source of cut.sources.filter((id) => visibleIds.has(id)))
+        edges.push({
+          id: JSON.stringify([source, cut.slug]),
+          source: "src:" + source,
+          target: cut.slug,
+          style: { stroke: "#9678d4" },
+        });
+    }
   }
-  for (const n of nodes) n.position = positions[n.id] ?? n.position;
+  // Cards were arranged by hand: one without a saved place must not land on another.
+  if (nodes.some((n) => positions[n.id])) {
+    const placed = nodes.flatMap((n) => (positions[n.id] ? [positions[n.id]] : []));
+    for (const n of nodes) {
+      const anchor = n.data.anchor ? positions[n.data.anchor] : undefined;
+      n.position =
+        positions[n.id] ??
+        freeCardSlot(anchor ? { x: anchor.x + CARD_STEP.x, y: anchor.y } : n.position, placed);
+      if (!positions[n.id]) placed.push(n.position);
+    }
+  }
   const active = board.cuts.find((c) => c.slug === slug);
   const usedSources = visibleSources
     .filter((source) => active?.sources.includes(source.id))
     .map((source) => source.name)
     .join(", ");
-  const editing = active && [active.title, active.version].join(" · ");
+  const editing = active && fullName(active);
   async function create() {
     if (!form || !name.trim() || gate.current) return;
     gate.current = true;
@@ -500,11 +504,14 @@ function Board({
       await flush();
       const cut = await bridge.request<{ slug: string }>(
         "studio.canvas.create",
-        { project: slug, kind: form, name: name.trim() },
+        {
+          project: slug,
+          kind: form === "copy" ? "version" : "clip",
+          reuseAssets: form === "assets",
+          name: name.trim(),
+        },
         600_000,
       );
-      if (form === "version" && active)
-        setLastVersions((old) => ({ ...old, [active.clip]: cut.slug }));
       if (getActive() === slug) await open(cut.slug);
       setDraft(null);
     } catch (e) {
@@ -533,29 +540,24 @@ function Board({
       <div className="flex flex-wrap items-center gap-3 border-b px-3 py-2 text-xs">
         <span className="mr-auto flex items-center gap-1.5">
           <Clapperboard className="size-4" />
-          {groups.size} {groups.size === 1 ? "clip" : "clips"}
+          {videos.length} {videos.length === 1 ? "video" : "videos"}
         </span>
         {recordings.some(source => hidden.includes(source.id)) && (
           <Button size="sm" variant="ghost" onClick={() => hideSources([])}>
             Show hidden sources
           </Button>
         )}
-        {(["clip", "version"] as const)
-          .filter((kind) => kind === "clip" || !active?.sourceOnly)
-          .map((kind) => (
-            <Button
-              key={kind}
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                setDraft({ slug, kind });
-                setName("");
-              }}
-            >
-              <Plus data-icon="inline-start" />
-              {kind === "clip" ? "New clip" : "New version"}
-            </Button>
-          ))}
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => {
+            setDraft({ slug, kind: "blank" });
+            setName("");
+          }}
+        >
+          <Plus data-icon="inline-start" />
+          New video
+        </Button>
       </div>
       <Dialog
         open={Boolean(form)}
@@ -565,13 +567,9 @@ function Board({
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>
-              {form === "clip" ? "New clip" : "New version"}
-            </DialogTitle>
+            <DialogTitle>New video</DialogTitle>
             <DialogDescription>
-              {form === "clip"
-                ? "Create a separate card with an empty timeline. Add footage yourself or ask the agent to build the clip."
-                : `Copy the current edit of “${active?.title}”. Switch between edits with the version menu on its card.`}
+              Every video is its own card on this canvas, with its own timeline, chat and exports.
             </DialogDescription>
           </DialogHeader>
           <form
@@ -581,18 +579,48 @@ function Board({
               void create();
             }}
           >
+            {active && !active.sourceOnly && (
+              <RadioGroup
+                aria-label="Start from"
+                className="gap-1.5"
+                value={form ?? "blank"}
+                disabled={busy}
+                onValueChange={(kind) => setDraft({ slug, kind: kind as NewVideo })}
+              >
+                {(
+                  [
+                    ["blank", "Blank video", "An empty timeline and no files. Add footage or ask the agent to build it."],
+                    ["assets", "Blank video with the same files", `An empty timeline with the images, footage and audio of “${fullName(active)}”. Use it for the next part of a series.`],
+                    ["copy", `Copy of “${fullName(active)}”`, "The same timeline, scenes and files. Use it to try a different edit. The original stays as it is."],
+                  ] as const
+                ).map(([kind, label, hint]) => (
+                  <RadioGroupRow key={kind} value={kind} className="items-start border py-2">
+                    <span className="flex min-w-0 flex-col gap-0.5">
+                      <span className="text-sm">{label}</span>
+                      <span className="font-normal text-muted-foreground">{hint}</span>
+                    </span>
+                  </RadioGroupRow>
+                ))}
+              </RadioGroup>
+            )}
             <div className="flex flex-col gap-2">
               <Label htmlFor="canvas-cut-name">
-                {form === "clip" ? "Clip title" : "Version name"}
+                {form === "copy" ? "Name of the copy" : "Title"}
               </Label>
               <Input
                 id="canvas-cut-name"
                 autoFocus
                 required
                 maxLength={120}
+                placeholder={form === "copy" ? "Shorter opening" : form === "assets" ? "Part 2" : undefined}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
               />
+              {form === "copy" && active && (
+                <p className="text-xs text-muted-foreground">
+                  Projects list it as “{active.title} · {name.trim() || "name"}”.
+                </p>
+              )}
             </div>
             <DialogFooter>
               <Button
@@ -604,11 +632,7 @@ function Board({
                 Cancel
               </Button>
               <Button type="submit" disabled={busy || !name.trim()}>
-                {busy
-                  ? "Creating…"
-                  : form === "clip"
-                    ? "Create clip"
-                    : "Create version"}
+                {busy ? "Creating…" : form === "copy" ? "Create copy" : "Create video"}
               </Button>
             </DialogFooter>
           </form>
@@ -625,10 +649,10 @@ function Board({
       </div>
       <div className="truncate border-t px-3 py-1.5 text-xs">
         {active?.sourceOnly ? (
-          groups.size ? (
-            "Select a clip to edit its timeline."
+          videos.length ? (
+            "Select a video to edit its timeline."
           ) : (
-            "Drop a recording here, then ask the agent for clips."
+            "Drop a recording here, then ask the agent to cut videos from it."
           )
         ) : (
           <>
@@ -694,18 +718,31 @@ function CardGraph({
 
 // React Flow owns live positions. Update the graph only when the workspace data changes.
 function SyncCardDefinitions({ definitions }: { definitions: Card[] }) {
-  const { setNodes } = useReactFlow<Card, Edge>();
+  const { setNodes, fitView } = useReactFlow<Card, Edge>();
   const previous = useRef(definitions);
   useEffect(() => {
     if (previous.current === definitions) return;
+    const known = new Set(previous.current.map(definition => definition.id));
     previous.current = definitions;
     setNodes(current => {
       const byId = new Map(current.map(node => [node.id, node]));
+      const taken = current.map(node => node.position);
       return definitions.map(definition => {
         const existing = byId.get(definition.id);
-        return existing ? { ...existing, ...definition, position: existing.position } : definition;
+        if (existing) return { ...existing, ...definition, position: existing.position };
+        // A new copy lands beside its original, wherever that card was dragged to, and on no other card.
+        const beside = definition.data.anchor ? byId.get(definition.data.anchor)?.position : undefined;
+        const position = freeCardSlot(
+          beside ? { x: beside.x + CARD_STEP.x, y: beside.y } : definition.position,
+          taken,
+        );
+        taken.push(position);
+        return { ...definition, position };
       });
     });
-  }, [definitions, setNodes]);
+    // Bring a new video into view. React Flow fits once it has measured the card.
+    if (definitions.some(definition => !definition.data.source && !known.has(definition.id)))
+      void fitView({ padding: 0.16, maxZoom: 1.2, duration: 300 });
+  }, [definitions, setNodes, fitView]);
   return null;
 }

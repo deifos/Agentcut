@@ -6,7 +6,7 @@
 // - Video clips: frames grabbed from the file (lib/studio/video-frames.ts).
 // - Image clips: the image, tiled.
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
-import { sceneStill } from "@/lib/studio/scene-stills";
+import { sceneStill, type StillPriority } from "@/lib/studio/scene-stills";
 import { buildInputProps, variantSize } from "@/lib/studio/composition-props";
 import { studioFileUrl } from "@/lib/studio/bundle";
 import { cachedVideoFrame, videoFrame } from "@/lib/studio/video-frames";
@@ -63,10 +63,12 @@ function SceneTile({
   loaded,
   inputProps,
   frame,
+  priority,
 }: {
   loaded: LoadedModule;
   inputProps: StudioCompositionProps;
   frame: number;
+  priority: StillPriority;
 }) {
   const [still, setStill] = useState<{
     props: StudioCompositionProps;
@@ -76,14 +78,14 @@ function SceneTile({
   } | null>(null);
   useEffect(() => {
     const controller = new AbortController();
-    void sceneStill(loaded, inputProps, frame, controller.signal).then(
+    void sceneStill(loaded, inputProps, frame, controller.signal, undefined, priority).then(
       (src) => {
         if (src && !controller.signal.aborted)
           setStill({ props: inputProps, loaded, frame, src });
       },
     );
     return () => controller.abort();
-  }, [loaded, inputProps, frame]);
+  }, [loaded, inputProps, frame, priority]);
   const src =
     still?.props === inputProps &&
     still.loaded === loaded &&
@@ -143,6 +145,8 @@ function SceneStrip({
           key={i}
           loaded={loaded}
           inputProps={inputProps}
+          // Every clip gets its middle picture before any clip gets the rest of its strip.
+          priority={i === Math.floor(count / 2) ? "first" : "rest"}
           frame={Math.max(
             0,
             Math.min(

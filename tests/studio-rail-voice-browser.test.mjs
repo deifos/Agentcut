@@ -77,7 +77,7 @@ test(
         await page.evaluate(`window.setLayout(${height},${panels})`);
         await page.evaluate("new Promise(r=>setTimeout(r,80))");
         const bounds = await page.evaluate(
-          `(()=>{const r=document.querySelector('[aria-label="Style actions"]').getBoundingClientRect(),u=document.querySelector('#upper').getBoundingClientRect(),t=document.querySelector('#timeline').getBoundingClientRect(),c=[...document.querySelectorAll('span')].find(e=>/^2 clips$/.test(e.textContent.trim())).getBoundingClientRect();return {rail:r.toJSON(),upper:u.toJSON(),timeline:t.toJSON(),count:c.toJSON()}})()`,
+          `(()=>{const r=document.querySelector('[aria-label="Style actions"]').getBoundingClientRect(),u=document.querySelector('#upper').getBoundingClientRect(),t=document.querySelector('#timeline').getBoundingClientRect(),c=[...document.querySelectorAll('span')].find(e=>/^2 videos$/.test(e.textContent.trim())).getBoundingClientRect();return {rail:r.toJSON(),upper:u.toJSON(),timeline:t.toJSON(),count:c.toJSON()}})()`,
         );
         assert.ok(bounds.rail.right <= bounds.count.left);
         assert.ok(bounds.rail.bottom <= bounds.timeline.top + 1);

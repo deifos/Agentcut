@@ -136,6 +136,7 @@ import {
   uniqueClipId,
 } from "@/lib/studio/edit";
 import { studioFileUrl } from "@/lib/studio/bundle";
+import { forgetStills, setStillsPaused } from "@/lib/studio/scene-stills";
 import type { StudioClip } from "@/lib/studio/types";
 import { uploadToProject } from "@/lib/studio/export";
 import { renderGroups } from "@/lib/studio/editing-styles";
@@ -426,6 +427,16 @@ export function StudioApp() {
     busy: Boolean(exporting || chat.running),
   });
   const proxies = usePreviewProxies(doc?.slug ?? null, doc?.layers ?? null, playing, studio.assets);
+  // Drawing timeline and card pictures blocks the page: hold them while the preview plays.
+  useEffect(() => {
+    setStillsPaused(playing);
+    return () => setStillsPaused(false);
+  }, [playing]);
+  // Stills are kept across project switches. A replaced file has the same path, so its project's go.
+  useEffect(() => {
+    const off = canvasBridge?.on("studio.assets", (event) => forgetStills((event as { slug: string }).slug));
+    return () => void off?.();
+  }, [canvasBridge]);
   const seek = useCallback(
     (frame: number) => {
       if (scrubber.active) {

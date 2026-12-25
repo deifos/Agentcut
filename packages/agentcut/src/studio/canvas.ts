@@ -30,9 +30,9 @@ import type { WorkspacePaths } from "./workspace.js";
 
 export const cutInput = z.object({
   project: z.string(),
-  name: z.string().trim().min(1).max(120),
+  name: z.string().trim().min(1).max(120).describe("The new video's title for kind clip, or the copy's name for kind version."),
   kind: z.enum(["clip", "version"]),
-  reuseAssets: z.boolean().default(false),
+  reuseAssets: z.boolean().default(false).describe("Kind clip: also copy the project's assets, for a video that shares its characters, voices or footage."),
   segments: z
     .array(
       z

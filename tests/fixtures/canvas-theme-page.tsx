@@ -9,8 +9,9 @@ import type { StudioBridge } from "../../lib/studio/bridge";
 const noop = () => {};
 const bridge = {
   async request() { return { group: "fixture", sources: [], cuts: [
-    { slug: "canvas-test", title: "Tutorial", clip: "one", version: "Original", sources: [], seconds: 30 },
-    { slug: "second", title: "Launch", clip: "two", version: "Original", sources: [], seconds: 20 },
+    { slug: "canvas-test", title: "Tutorial", clip: "canvas-test", version: "Original", sources: [], seconds: 30 },
+    { slug: "second", title: "Launch", clip: "second", version: "Original", sources: [], seconds: 20 },
+    { slug: "canvas-test-copy", title: "Tutorial", clip: "canvas-test", version: "Part 2", sources: [], seconds: 30 },
   ] }; },
   on: () => noop,
 } as unknown as StudioBridge;

@@ -14,6 +14,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **Several videos from one request.** Ask the agent for a series, episodes or one video per idea, and each becomes its own card on the canvas of the open project, where it used to depend on how you worded it. Needs the updated helper.
+
+### Changed
+
+- **Canvas** shows every video as its own card. A copy sits beside the video it came from, joined by a dashed line, where it used to hide in a version menu. **New video** replaces New clip and New version and offers a blank video, a blank video with the same files for the next part of a series, or a copy of the current video.
+- **Timeline pictures** no longer make playback stutter: they wait while the preview plays. Every scene clip gets one picture before any clip gets its full strip, and going back to a video you had open shows its pictures at once. Canvas cards keep their picture when you switch videos.
+
 ## [0.2.38] - 2026-12-24
 
 This release updates the npm helper. The Windows installer will follow separately.

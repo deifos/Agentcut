@@ -14,6 +14,20 @@ function requireShared(name: string) {
   );
 }
 
+// The helper builds a project again each time it is opened, with a new revision for the same code.
+const codeKeys = new WeakMap<StudioModule, string>();
+
+/** The same for two builds of the same code: what pictures of a bundle can be cached under. */
+export function bundleCodeKey(module: StudioModule) {
+  return codeKeys.get(module);
+}
+
+function hashCode(code: string) {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < code.length; i++) hash = Math.imul(hash ^ code.charCodeAt(i), 0x01000193);
+  return code.length + ":" + (hash >>> 0).toString(36);
+}
+
 /** Evaluate a CommonJS project bundle produced by agentcut. */
 export function evaluateStudioBundle(code: string, slug: string, revision: number): StudioModule {
   const cjs: { exports: Record<string, unknown> } = { exports: {} };
@@ -30,6 +44,7 @@ export function evaluateStudioBundle(code: string, slug: string, revision: numbe
   if (!mod || typeof mod.StudioComposition !== "function") {
     throw new Error("The project bundle didn't export a Studio composition.");
   }
+  codeKeys.set(mod, hashCode(code));
   return mod;
 }
 

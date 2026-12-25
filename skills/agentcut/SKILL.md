@@ -58,12 +58,23 @@ Rules that hold across those jobs:
   guess. Otherwise keep the user's brief, uploads, style and music, and inspect existing material first.
 - New-video actions create a separate canvas video when the current edit has content; a truly empty
   video is reused. Work only on the assigned target and keep the source video unchanged. Explicit edit
-  requests stay on the intended edit; ask which destination when it is ambiguous.
+  requests stay on the intended edit; ask which destination when it is ambiguous. A request for
+  several videos is the exception: see the next rule.
+- Several videos in one request (a series, episodes, a list of topics, one per idea): each is its own
+  video on this project's canvas. Never put them on one timeline, and never use
+  `agentcut_create_project` for them: it starts an unrelated canvas. Use the open video for the first
+  when it is empty. For every other one call `agentcut_create_cut` with kind `clip`, the video's
+  title as `name`, no segments, and `reuseAssets: true` when it shares characters, voices, logos or
+  footage with the open video. Build each video in the slug that call returns and pass that slug as
+  `project` to the other tools. Finish and review one video before starting the next, so a stopped
+  run leaves complete videos. When the request does not say how many, say the number and the titles
+  before the first one. End with each title and what state it is in. Kind `version` is not for this:
+  it copies a finished video to try a different edit of it.
 - The release-job API (`agentcut_create_release_video`) supports announcements only. Everything else
   uses the normal studio workflow below.
 - Do not install a face detector, a segmentation package or a speech model, and do not write scripts
   for those jobs: the tools above do them. Do not center footage just because the format changes.
-- Several standalone videos from recordings: `agentcut_canvas` lists the sources and edits. Inspect
+- Several videos cut from recordings: `agentcut_canvas` lists the sources and edits. Inspect
   the recordings or transcripts for complete moments, then `agentcut_create_cut` with kind `clip`
   for each, passing source IDs and start/end seconds in playback order (one clip can use several
   ranges from several recordings). No equal chapters unless asked. Kind `version` duplicates a cut

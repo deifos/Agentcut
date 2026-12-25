@@ -84,3 +84,25 @@ test("Canvas keeps cuts independent and reuses media across clips and versions",
   assert.equal(readCanvas(paths, slug).cuts.length, 1);
   assert.equal(readCanvas(paths, first.slug).cuts.length, 3);
 });
+
+test("A request for several videos gets one blank canvas video each, with the shared assets", async (t) => {
+  const paths = workspacePaths(mkdtempSync(join(tmpdir(), "agentcut-series-")));
+  t.after(() => rmSync(paths.root, { recursive: true, force: true }));
+  mkdirSync(paths.library, { recursive: true });
+  const { slug } = createProject(paths, { name: "Episode 1" });
+  writeFileSync(join(paths.projects, slug, "assets", "hero.png"), "hero");
+  const episodes = [];
+  for (const name of ["Episode 2", "Episode 3"])
+    episodes.push(await createCut(paths, { project: slug, name, kind: "clip", reuseAssets: true }));
+  const board = readCanvas(paths, slug);
+  assert.deepEqual(board.cuts.map((cut) => cut.title).sort(), ["Episode 1", "Episode 2", "Episode 3"]);
+  for (const episode of episodes) {
+    const cut = board.cuts.find((entry) => entry.slug === episode.slug);
+    // Its own card on the canvas, not a copy of the first video.
+    assert.equal(cut.clip, episode.slug);
+    const state = readProjectState(paths, episode.slug);
+    assert.deepEqual(state.issues, []);
+    assert.ok(state.layers.tracks.every((track) => track.clips.length === 0));
+    assert.equal(readFileSync(join(paths.projects, episode.slug, "assets", "hero.png"), "utf8"), "hero");
+  }
+});

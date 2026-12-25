@@ -504,11 +504,18 @@ export function useStudioController() {
     return task;
   }, [receive, resetHistory]);
 
-  /** Read a project from disk. A save that lands meanwhile makes the answer old: read it again. */
-  const fetchProject = useCallback(async (bridge: StudioBridge, slug: string) => {
+  /** The newest build the helper announced for each project, also while another project is on screen. */
+  const heardBundles = useRef(new Map<string, BundleSummary>());
+
+  /**
+   * Read a project from disk. A save that lands meanwhile makes the answer old: read it again.
+   * `quick` takes the build the helper already has and does not wait for a new one: a later build arrives
+   * as a studio.bundle event.
+   */
+  const fetchProject = useCallback(async (bridge: StudioBridge, slug: string, quick = false) => {
     for (let attempt = 1; ; attempt += 1) {
       const before = saves.current;
-      const result = await bridge.request<OpenProjectResult>("studio.project.open", { slug }, 120_000);
+      const result = await bridge.request<OpenProjectResult>("studio.project.open", quick ? { slug, quick } : { slug }, 120_000);
       if (saves.current === before || attempt === 3) return result;
     }
   }, []);
@@ -533,13 +540,13 @@ export function useStudioController() {
     async (slug: string) => {
       const bridge = bridgeRef.current;
       if (!bridge) return;
-      // Opening waits for the project's build; only the latest open may land.
+      // Only the latest open may land.
       const seq = ++openSeq.current;
       await flushWrite();
       if (writeRef.current.layers || seq !== openSeq.current) return;
       setOpening(true);
       try {
-        const result = await fetchProject(bridge, slug);
+        const result = await fetchProject(bridge, slug, true);
         // The project on screen could still be edited while this one was opening: save that first.
         while (writeRef.current.layers && seq === openSeq.current && latest.current.doc?.slug !== slug) {
           const unsaved = writeRef.current.layers;
@@ -548,8 +555,11 @@ export function useStudioController() {
         }
         if (seq !== openSeq.current) return;
         const isNewProject = latest.current.doc?.slug !== slug;
+        // The build that started behind a quick answer can finish before this project is on screen.
+        const heard = heardBundles.current.get(slug);
+        const summary = heard && heard.builtAt > result.bundle.builtAt ? heard : result.bundle;
         receive(result);
-        setBundle(result.bundle);
+        setBundle(summary);
         setAssets(result.assets);
         setChat(result.chat);
         if (isNewProject) {
@@ -562,7 +572,7 @@ export function useStudioController() {
           frameStore.set(0);
         }
         writeLastProject(slug);
-        await loadBundle(slug, result.bundle);
+        await loadBundle(slug, summary);
         if (seq === openSeq.current) settlePreviewWaits(slug, null);
         void bridge
           .request<{ assets: AssetEntry[]; library: AssetEntry[] }>(
@@ -1094,6 +1104,7 @@ export function useStudioController() {
       }),
       bridge.on("studio.bundle", (data) => {
         const summary = data as BundleSummary;
+        heardBundles.current.set(summary.slug, summary);
         if (summary.slug !== latest.current.doc?.slug) return;
         setBundle(summary);
         void loadBundle(summary.slug, summary);

@@ -75,6 +75,13 @@ import { cancelResize, resizeRender, resizeRunning, resizeSlug } from "./resize-
 
 export { STUDIO_APP_URL };
 /** The hosted studio page, plus `npm run dev` of this repo. More with --origin or AGENTCUT_ORIGINS. */
+/** A build that produced the same code keeps its revision, so an open page does not load it again. */
+export function sameBuild(previous: BundleState | undefined, next: BundleState): BundleState {
+  return previous?.ok && next.ok && previous.code !== null && previous.code === next.code
+    ? { ...next, revision: previous.revision }
+    : next;
+}
+
 export const DEFAULT_ALLOWED_ORIGINS = [STUDIO_APP_URL, "http://localhost:3000", "http://127.0.0.1:3000"];
 
 export interface StudioHostOptions {
@@ -565,7 +572,7 @@ export class StudioHost implements BridgeExtension {
       case "studio.project.snapshot":
         return this.openProject(assertSlug(p.slug), true);
       case "studio.project.open":
-        return this.openProject(assertSlug(p.slug));
+        return this.openProject(assertSlug(p.slug), false, p.quick === true);
       case "studio.session":
         // The page tells us which project is active, the playhead and the selection.
         this.pageSession = { ...(this.pageSession ?? {}), ...p, workspace: "studio" };
@@ -1189,11 +1196,11 @@ export class StudioHost implements BridgeExtension {
       return inFlight;
     }
     const promise = (async () => {
-      let state = await buildProjectBundle(this.paths, slug, this.bundles.get(slug));
+      let state = sameBuild(this.bundles.get(slug), await buildProjectBundle(this.paths, slug, this.bundles.get(slug)));
       this.bundles.set(slug, state);
       while (this.rebuildQueued.has(slug)) {
         this.rebuildQueued.delete(slug);
-        state = await buildProjectBundle(this.paths, slug, state);
+        state = sameBuild(state, await buildProjectBundle(this.paths, slug, state));
         this.bundles.set(slug, state);
       }
       this.emit("studio.bundle", this.bundleSummary(state));
@@ -1221,11 +1228,25 @@ export class StudioHost implements BridgeExtension {
     };
   }
 
-  private async openProject(slug: string, snapshot = false) {
+  /**
+   * `quick` is for a person switching videos: a build takes seconds on a busy computer, so a project that
+   * was built before answers with the bundle it has. Its files are watched, a build in the background
+   * catches anything else that changed, and the page gets the result as a studio.bundle event.
+   * Without it the answer waits for a build that has every change written so far, which a check needs.
+   */
+  private async openProject(slug: string, snapshot = false, quick = false) {
     this.watchProject(slug);
-    const bundle = snapshot
-      ? await (this.building.get(slug) ?? this.bundles.get(slug) ?? this.rebuild(slug))
-      : await this.rebuild(slug);
+    const building = this.building.get(slug);
+    const built = this.bundles.get(slug);
+    let bundle: BundleState;
+    if (snapshot) bundle = await (building ?? built ?? this.rebuild(slug));
+    else if (!quick) bundle = await this.rebuild(slug);
+    else if (!built) bundle = await (building ?? this.rebuild(slug));
+    else {
+      bundle = built;
+      // With a build running this asks for one more after it, for what changed since that one started.
+      void this.rebuild(slug).catch(() => undefined);
+    }
     const state = readProjectState(this.paths, slug);
     return {
       slug,

@@ -89,7 +89,8 @@ async function ready(
   const current = context.getDoc();
   // The user may be working on another project: ask them instead of switching under them.
   if (wanted && wanted !== current?.slug) await context.waitForProject(wanted);
-  else await context.syncProject();
+  // Opening a project shows the build the helper had. A tool needs the one with every change so far.
+  await context.syncProject();
   const doc = context.getDoc();
   if (!doc)
     throw new Error(

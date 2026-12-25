@@ -16,15 +16,18 @@ import {
   assertSlug,
   atomicWrite,
   hashText,
+  listAssetNames,
   listAssets,
-  listProjects,
+  listProjectSlugs,
   mediaKind,
   projectDir,
   readCanvasMembership,
   readProjectState,
   safeJoin,
+  scanCanvasMembership,
   slugify,
   StudioError,
+  summarizeProject,
 } from "./projects.js";
 import type { WorkspacePaths } from "./workspace.js";
 
@@ -54,17 +57,20 @@ export function readCanvas(paths: WorkspacePaths, slug: string) {
     { id: string; project: string; path: string; name: string; recording: boolean }
   >();
   const cuts = [];
-  const members = listProjects(paths).flatMap((summary) => {
-    try {
-      const entry = readCanvasMembership(
-        projectDir(paths, summary.slug),
-        summary.slug,
-      );
-      return entry.group === active.group ? [{ summary, entry }] : [];
-    } catch {
-      return [];
-    }
-  });
+  // The page asks for this after every change while the agent works, and every read here holds up the
+  // helper. So look only at each project's canvas file, and read the rest for this canvas's videos alone.
+  const members = listProjectSlugs(paths)
+    .flatMap((member) => {
+      try {
+        const entry = scanCanvasMembership(paths, member);
+        if (entry.group !== active.group) return [];
+        const summary = summarizeProject(paths, member);
+        return summary ? [{ summary, entry }] : [];
+      } catch {
+        return [];
+      }
+    })
+    .sort((a, b) => b.summary.updatedAt - a.summary.updatedAt);
   const sharedOrigins = new Map<string, string>();
   for (const { entry } of members) {
     for (const [path, origin] of Object.entries(entry.origins)) {
@@ -87,7 +93,7 @@ export function readCanvas(paths: WorkspacePaths, slug: string) {
         });
       return id;
     };
-    const assets = listAssets(paths, summary.slug);
+    const assets = listAssetNames(paths, summary.slug);
     for (const file of assets) {
       if (
         file.path.startsWith("assets/") &&
@@ -113,8 +119,18 @@ export function readCanvas(paths: WorkspacePaths, slug: string) {
       }
     }
     if (!poster) {
-      const render = assets.filter(file => file.kind === "video" && file.path.startsWith("renders/"))
-        .sort((a,b) => b.updatedAt - a.updatedAt)[0];
+      // Only the renders need their dates, and only for a video with no footage to show.
+      const renderDate = (path: string) => {
+        try {
+          return statSync(join(state.dir, path)).mtimeMs;
+        } catch {
+          return 0;
+        }
+      };
+      const render = assets
+        .filter((file) => file.kind === "video" && file.path.startsWith("renders/"))
+        .map((file) => ({ path: file.path, updatedAt: renderDate(file.path) }))
+        .sort((a, b) => b.updatedAt - a.updatedAt)[0];
       if (render) poster = { project: summary.slug, path: render.path, seconds: 1 };
     }
     const sourceOnly = Boolean(

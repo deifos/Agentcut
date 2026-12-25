@@ -8,7 +8,7 @@ import {
   createProject,
   readProjectState,
 } from "../packages/agentcut/src/studio/projects.ts";
-import { StudioHost } from "../packages/agentcut/src/studio/host.ts";
+import { StudioHost, sameBuild } from "../packages/agentcut/src/studio/host.ts";
 test("snapshot reuses the bundle and awaits a pending build without changing the page session", async () => {
   const paths = workspacePaths(
       tempDir(join(tmpdir(), "agentcut-export-snapshot-")),
@@ -94,4 +94,56 @@ test("manual local render rejects edits and changed project/code before launchin
     { slug: "not-rendering" },
   );
   assert.deepEqual(response, { cancelled: false });
+});
+test("switching to a video that was built before does not wait for a build, and a check still does", async () => {
+  const paths = workspacePaths(tempDir(join(tmpdir(), "agentcut-quick-open-"))),
+    { slug } = createProject(paths, { name: "Quick" });
+  let builds = 0;
+  let finish;
+  const host = {
+    paths,
+    bundles: new Map([[slug, { slug, revision: 5 }]]),
+    building: new Map(),
+    watchProject() {},
+    rebuild() {
+      builds++;
+      return new Promise((resolve) => (finish = resolve));
+    },
+    bundleSummary: (b) => b,
+    chat: { history: () => ({ running: null, messages: [] }) },
+  };
+  const open = (quick) => StudioHost.prototype.openProject.call(host, slug, false, quick);
+  // The answer has the build at hand, and a build starts behind it.
+  assert.equal((await open(true)).bundle.revision, 5);
+  assert.equal(builds, 1);
+  // While a build runs, another switch asks for one more after it and still does not wait.
+  host.building.set(slug, new Promise(() => {}));
+  assert.equal((await open(true)).bundle.revision, 5);
+  assert.equal(builds, 2);
+  // A project with no build yet waits for the one that is running.
+  host.bundles.clear();
+  host.building.set(slug, Promise.resolve({ slug, revision: 6 }));
+  assert.equal((await open(true)).bundle.revision, 6);
+  assert.equal(builds, 2);
+  // Without `quick` (an agent's check, an older page) the answer waits for a new build.
+  host.building.clear();
+  host.bundles.set(slug, { slug, revision: 6 });
+  const fresh = open(false);
+  let answered = false;
+  void fresh.then(() => (answered = true));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(answered, false);
+  assert.equal(builds, 3);
+  finish({ slug, revision: 7 });
+  assert.equal((await fresh).bundle.revision, 7);
+});
+test("a build that produced the same code keeps its revision", () => {
+  const built = { slug: "a", revision: 10, ok: true, code: "same", builtAt: 1 };
+  assert.equal(sameBuild(built, { ...built, revision: 11, builtAt: 2 }).revision, 10);
+  assert.equal(sameBuild(built, { ...built, revision: 11, builtAt: 2 }).builtAt, 2);
+  assert.equal(sameBuild(built, { ...built, revision: 11, code: "changed" }).revision, 11);
+  // A failed build keeps serving the last good code, and the page must still hear about the failure.
+  assert.equal(sameBuild(built, { ...built, revision: 11, ok: false }).revision, 11);
+  assert.equal(sameBuild({ ...built, ok: false }, { ...built, revision: 11 }).revision, 11);
+  assert.equal(sameBuild(undefined, { ...built, revision: 11 }).revision, 11);
 });

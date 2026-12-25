@@ -14,6 +14,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.2.40] - 2026-12-24
+
 ### Fixed
 
 - **The editor stays responsive while the agent works.** Switching to another video on the canvas, playing a finished video and opening the project list no longer wait for seconds while the agent writes files. Switching shows the video at once where it used to wait for a new build, and the helper no longer goes through every project on disk each time a file changes. Needs the updated helper; with the helper you have, only the canvas asks it for less.
@@ -880,7 +882,8 @@ First release: an open-source video studio you edit by chatting with Claude Code
 preview, timeline and inspector, browser and local export, motion component library, templates and video
 styles, voice-over and music with your own keys, and the `agentcut` helper with its MCP tools.
 
-[Unreleased]: https://github.com/deifos/Agentcut/compare/v0.2.39...HEAD
+[Unreleased]: https://github.com/deifos/Agentcut/compare/v0.2.40...HEAD
+[0.2.40]: https://github.com/deifos/Agentcut/compare/v0.2.39...v0.2.40
 [0.2.39]: https://github.com/deifos/Agentcut/compare/v0.2.38...v0.2.39
 [0.2.38]: https://github.com/deifos/Agentcut/compare/13abdf2...v0.2.38
 [0.2.33]: https://github.com/deifos/Agentcut/compare/v0.2.32...v0.2.33

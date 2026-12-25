@@ -128,6 +128,37 @@ export interface CanvasMembership {
   origins: Record<string, string>;
 }
 
+const smallFiles = new Map<string, { mtimeMs: number; ctimeMs: number; size: number; text: string }>();
+
+/**
+ * A small file's text, read again only when the file changed. The project list and the canvas go through
+ * every project many times while the agent works, and on a busy disk opening a file costs far more than
+ * asking whether it changed.
+ */
+function unchangedFile(path: string): { text: string; mtimeMs: number } | null {
+  // A file that is locked or cannot be reached counts as missing: one such project must not fail the list.
+  try {
+    const stat = statSync(path, { throwIfNoEntry: false });
+    if (!stat?.isFile()) {
+      smallFiles.delete(path);
+      return null;
+    }
+    const known = smallFiles.get(path);
+    if (known && known.mtimeMs === stat.mtimeMs && known.ctimeMs === stat.ctimeMs && known.size === stat.size) return known;
+    const text = readFileSync(path, "utf8");
+    const file = { mtimeMs: stat.mtimeMs, ctimeMs: stat.ctimeMs, size: stat.size, text };
+    smallFiles.set(path, file);
+    return file;
+  } catch {
+    smallFiles.delete(path);
+    return null;
+  }
+}
+
+function unchangedText(path: string): string | null {
+  return unchangedFile(path)?.text ?? null;
+}
+
 export function readCanvasMembership(dir: string, slug: string): CanvasMembership {
   const path = safeJoin(dir, ".studio/canvas.json");
   if (!existsSync(path)) return { group: slug, clip: slug, version: "Original", origins: {}, workspace: true };
@@ -138,6 +169,30 @@ export function readCanvasMembership(dir: string, slug: string): CanvasMembershi
     throw new StudioError("Invalid clip canvas metadata.", "invalid");
   }
   return value;
+}
+
+const scannedMemberships = new Map<string, { mtimeMs: number; ctimeMs: number; size: number; value: CanvasMembership }>();
+
+/**
+ * readCanvasMembership for going through every project, which the project list and the canvas do many times
+ * while the agent works. The link check in safeJoin walks every folder of the path, so this one repeats it
+ * only for a canvas file that changed since it last passed. A project with no canvas file has nothing to
+ * read: it is a canvas of its own.
+ */
+export function scanCanvasMembership(paths: WorkspacePaths, slug: string): CanvasMembership {
+  const path = join(paths.projects, slug, ".studio", "canvas.json");
+  const stat = statSync(path, { throwIfNoEntry: false });
+  if (!stat) {
+    scannedMemberships.delete(path);
+    return { group: slug, clip: slug, version: "Original", origins: {}, workspace: true };
+  }
+  let known = scannedMemberships.get(path);
+  if (!known || known.mtimeMs !== stat.mtimeMs || known.ctimeMs !== stat.ctimeMs || known.size !== stat.size) {
+    scannedMemberships.delete(path);
+    known = { mtimeMs: stat.mtimeMs, ctimeMs: stat.ctimeMs, size: stat.size, value: readCanvasMembership(projectDir(paths, slug), slug) };
+    scannedMemberships.set(path, known);
+  }
+  return { ...known.value, origins: { ...known.value.origins } };
 }
 
 export interface ProjectSummary {
@@ -160,17 +215,20 @@ function assertFolderDate(value: unknown): asserts value is string {
 }
 
 function readProjectOrganization(dir: string): { createdAt: number; folderDate?: string } {
-  const stats = statSync(dir);
-  const createdAt = stats.birthtimeMs > 0 ? stats.birthtimeMs : stats.mtimeMs;
+  // Asked for only when the project has no saved creation time: one less file to touch per project.
+  const folderCreatedAt = () => {
+    const stats = statSync(dir);
+    return stats.birthtimeMs > 0 ? stats.birthtimeMs : stats.mtimeMs;
+  };
   try {
-    const raw = JSON.parse(readFileSync(join(dir, ".studio", "organization.json"), "utf8"));
+    const raw = JSON.parse(unchangedText(join(dir, ".studio", "organization.json")) ?? "");
     if (raw.folderDate !== undefined) assertFolderDate(raw.folderDate);
     return {
-      createdAt: typeof raw.createdAt === "number" && Number.isFinite(raw.createdAt) && raw.createdAt > 0 ? raw.createdAt : createdAt,
+      createdAt: typeof raw.createdAt === "number" && Number.isFinite(raw.createdAt) && raw.createdAt > 0 ? raw.createdAt : folderCreatedAt(),
       folderDate: raw.folderDate,
     };
   } catch {
-    return { createdAt };
+    return { createdAt: folderCreatedAt() };
   }
 }
 
@@ -186,41 +244,48 @@ export function moveProjectToDate(paths: WorkspacePaths, slug: string, date: unk
   return { slug, folderDate: date };
 }
 
-export function listProjects(paths: WorkspacePaths): ProjectSummary[] {
-  let entries: string[] = [];
+/** Folder names under projects/ that can be projects. */
+export function listProjectSlugs(paths: WorkspacePaths): string[] {
   try {
-    entries = readdirSync(paths.projects);
+    return readdirSync(paths.projects).filter((slug) => SLUG_PATTERN.test(slug));
   } catch {
     return [];
   }
+}
+
+/** What the project list shows for one project, or null when the folder holds no project. */
+export function summarizeProject(paths: WorkspacePaths, slug: string): ProjectSummary | null {
+  const dir = join(paths.projects, slug);
+  const projectFile = unchangedFile(join(dir, "project.json"));
+  if (!projectFile) return null;
+  const projectText = projectFile.text;
+  let name = slug;
+  let durationInFrames: number | undefined;
+  let fps: number | undefined;
+  try {
+    const raw = JSON.parse(projectText) as Record<string, unknown>;
+    if (typeof raw.name === "string") name = raw.name;
+    if (typeof raw.durationInFrames === "number") durationInFrames = raw.durationInFrames;
+    if (typeof raw.fps === "number") fps = raw.fps;
+  } catch {}
+  let updatedAt = projectFile.mtimeMs;
+  try {
+    updatedAt = Math.max(updatedAt, statSync(join(dir, "layers.json")).mtimeMs);
+  } catch {}
+  const organization = readProjectOrganization(dir);
+  let canvasVersion: string | undefined;
+  try {
+    const member = scanCanvasMembership(paths, slug);
+    if (member.clip !== slug) canvasVersion = member.version;
+  } catch { /* Keep a damaged project available for repair. */ }
+  return { slug, name, canvasVersion, updatedAt, ...organization, durationInFrames, fps };
+}
+
+export function listProjects(paths: WorkspacePaths): ProjectSummary[] {
   const out: ProjectSummary[] = [];
-  for (const slug of entries) {
-    if (!SLUG_PATTERN.test(slug)) continue;
-    const dir = join(paths.projects, slug);
-    const projectPath = join(dir, "project.json");
-    if (!existsSync(projectPath)) continue;
-    let name = slug;
-    let durationInFrames: number | undefined;
-    let fps: number | undefined;
-    try {
-      const raw = JSON.parse(readFileSync(projectPath, "utf8")) as Record<string, unknown>;
-      if (typeof raw.name === "string") name = raw.name;
-      if (typeof raw.durationInFrames === "number") durationInFrames = raw.durationInFrames;
-      if (typeof raw.fps === "number") fps = raw.fps;
-    } catch {}
-    let updatedAt = 0;
-    for (const file of ["project.json", "layers.json"]) {
-      try {
-        updatedAt = Math.max(updatedAt, statSync(join(dir, file)).mtimeMs);
-      } catch {}
-    }
-    const organization = readProjectOrganization(dir);
-    let canvasVersion: string | undefined;
-    try {
-      const member = readCanvasMembership(dir, slug);
-      if (member.clip !== slug) canvasVersion = member.version;
-    } catch { /* Keep a damaged project available for repair. */ }
-    out.push({ slug, name, canvasVersion, updatedAt, ...organization, durationInFrames, fps });
+  for (const slug of listProjectSlugs(paths)) {
+    const summary = summarizeProject(paths, slug);
+    if (summary) out.push(summary);
   }
   return out.sort((a, b) => b.updatedAt - a.updatedAt);
 }
@@ -447,7 +512,7 @@ export interface AssetEntry {
   renderDurationMs?: number;
 }
 
-function walk(root: string, dir: string, out: AssetEntry[], limit: number, skip?: RegExp) {
+function walk(root: string, dir: string, out: AssetEntry[], limit: number, skip?: RegExp, namesOnly = false) {
   let entries: import("node:fs").Dirent[] = [];
   try {
     entries = readdirSync(dir, { withFileTypes: true });
@@ -461,7 +526,9 @@ function walk(root: string, dir: string, out: AssetEntry[], limit: number, skip?
     const path = relative(root, full).split(sep).join("/");
     if (skip?.test(path)) continue;
     if (entry.isDirectory()) {
-      walk(root, full, out, limit, skip);
+      walk(root, full, out, limit, skip, namesOnly);
+    } else if (entry.isFile() && namesOnly) {
+      out.push({ path, size: 0, kind: mediaKind(entry.name), updatedAt: 0 });
     } else if (entry.isFile()) {
       try {
         const stat = statSync(full);
@@ -485,6 +552,19 @@ export function listAssets(paths: WorkspacePaths, slug: string): AssetEntry[] {
   const analysis = /^assets\/references\/[^/]+\/(frames|motion|reference\.json|recipe\.(?:md|json)|comparison\.md)$/;
   walk(dir, join(dir, "assets"), out, 2000, analysis);
   walk(dir, join(dir, "renders"), out, 2500);
+  return out;
+}
+
+/**
+ * The same files as listAssets, by name and kind alone: size and updatedAt are 0. A project can hold
+ * hundreds of files, and the canvas reads every video's list each time one of them changes.
+ */
+export function listAssetNames(paths: WorkspacePaths, slug: string): AssetEntry[] {
+  const dir = projectDir(paths, slug);
+  const out: AssetEntry[] = [];
+  const analysis = /^assets\/references\/[^/]+\/(frames|motion|reference\.json|recipe\.(?:md|json)|comparison\.md)$/;
+  walk(dir, join(dir, "assets"), out, 2000, analysis, true);
+  walk(dir, join(dir, "renders"), out, 2500, undefined, true);
   return out;
 }
 

@@ -4,6 +4,7 @@ import {
   mkdirSync,
   readFileSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,6 +18,7 @@ import {
   createProject,
   readProjectState,
   deleteProject,
+  listProjects,
   writeLayers,
 } from "../packages/agentcut/src/studio/projects.ts";
 import { workspacePaths } from "../packages/agentcut/src/studio/workspace.ts";
@@ -105,4 +107,45 @@ test("A request for several videos gets one blank canvas video each, with the sh
     assert.ok(state.layers.tracks.every((track) => track.clips.length === 0));
     assert.equal(readFileSync(join(paths.projects, episode.slug, "assets", "hero.png"), "utf8"), "hero");
   }
+});
+
+test("A canvas read follows files as they change and takes its picture from the newest render", async (t) => {
+  const paths = workspacePaths(mkdtempSync(join(tmpdir(), "agentcut-canvas-")));
+  t.after(() => rmSync(paths.root, { recursive: true, force: true }));
+  mkdirSync(paths.library, { recursive: true });
+  const { slug } = createProject(paths, { name: "Series" });
+  const other = createProject(paths, { name: "Somewhere else" }).slug;
+  const second = (await createCut(paths, { project: slug, name: "Episode 2", kind: "clip" })).slug;
+  const titles = () => readCanvas(paths, slug).cuts.map((cut) => cut.title).sort();
+  assert.deepEqual(titles(), ["Episode 2", "Series"]);
+  assert.ok(!readCanvas(paths, slug).cuts.some((cut) => cut.slug === other));
+
+  // The helper remembers small files between reads: a changed file must still be read again.
+  const file = join(paths.projects, second, "project.json");
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), name: "Episode two" }));
+  assert.deepEqual(titles(), ["Episode two", "Series"]);
+  assert.equal(listProjects(paths).find((project) => project.slug === second).name, "Episode two");
+
+  // A video with no footage shows its newest render.
+  const renders = join(paths.projects, second, "renders");
+  mkdirSync(renders, { recursive: true });
+  writeFileSync(join(renders, "old.mp4"), "old");
+  writeFileSync(join(renders, "new.mp4"), "new");
+  utimesSync(join(renders, "old.mp4"), new Date(2020, 0, 1), new Date(2020, 0, 1));
+  const cut = readCanvas(paths, slug).cuts.find((entry) => entry.slug === second);
+  assert.deepEqual(cut.poster, { project: second, path: "renders/new.mp4", seconds: 1 });
+
+  // A video that leaves the canvas, or is deleted, leaves the next read.
+  const membership = join(paths.projects, second, ".studio", "canvas.json");
+  const member = JSON.parse(readFileSync(membership, "utf8"));
+  writeFileSync(membership, JSON.stringify({ ...member, group: "another-canvas" }));
+  assert.deepEqual(titles(), ["Series"]);
+  writeFileSync(membership, JSON.stringify(member));
+  assert.deepEqual(titles(), ["Episode two", "Series"]);
+  writeFileSync(membership, "not json");
+  assert.deepEqual(titles(), ["Series"]);
+  assert.ok(listProjects(paths).some((project) => project.slug === second), "a damaged project stays in the list");
+  deleteProject(paths, second);
+  assert.deepEqual(titles(), ["Series"]);
+  assert.ok(!listProjects(paths).some((project) => project.slug === second));
 });

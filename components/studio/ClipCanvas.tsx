@@ -48,6 +48,7 @@ import { confirmDestructive } from "./ConfirmHost";
 import Image from "next/image";
 
 const CARD_POSTER_EDGE = 1024;
+const CANVAS_READ_PAUSE_MS = 1000;
 // Card pictures by project, kept while the page is open: only the open video can draw a new one.
 const cardStills = new Map<string, string>();
 
@@ -259,22 +260,41 @@ export default function ClipCanvas(props: Props) {
   );
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
+  // Each read makes the helper go through the canvas's projects on disk, and while the agent writes files
+  // the reasons to read again arrive many times a second. So: one read at a time, then one more after a pause.
+  const reading = useRef(false);
+  const wanted = useRef<string | null>(null);
+  const pause = useRef<{ timer: ReturnType<typeof setTimeout>; slug: string } | null>(null);
   useEffect(() => {
-    let live = true;
+    // Another video does not sit out the pause: the pause is for reading the same one again.
+    if (pause.current && pause.current.slug !== slug) {
+      clearTimeout(pause.current.timer);
+      pause.current = null;
+      reading.current = false;
+    }
+    if (reading.current) {
+      wanted.current = slug;
+      return;
+    }
+    reading.current = true;
+    wanted.current = null;
+    const next = () => {
+      pause.current = null;
+      reading.current = false;
+      if (wanted.current !== null) setRetry((value) => value + 1);
+    };
     bridge
       .request<Canvas>("studio.canvas.read", { project: slug })
       .then((board) => {
-        if (live) {
-          setResult({ slug, board });
-          setError("");
-        }
+        setResult({ slug, board });
+        setError("");
       })
-      .catch((e) => {
-        if (live) setError(String(e));
+      .catch((e) => setError(String(e)))
+      // No cleanup cancels this: the runs that were turned away wait for it.
+      .finally(() => {
+        if (wanted.current !== null && wanted.current !== slug) next();
+        else pause.current = { timer: setTimeout(next, CANVAS_READ_PAUSE_MS), slug };
       });
-    return () => {
-      live = false;
-    };
   }, [slug, bridge, revision, assets, layersHash, retry]);
   useEffect(() => {
     const siblings = new Set(result?.board.cuts.map((cut) => cut.slug));

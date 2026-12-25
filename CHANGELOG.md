@@ -14,6 +14,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.2.39] - 2026-12-24
+
 ### Added
 
 - **Several videos from one request.** Ask the agent for a series, episodes or one video per idea, and each becomes its own card on the canvas of the open project, where it used to depend on how you worded it. Needs the updated helper.
@@ -874,7 +876,8 @@ First release: an open-source video studio you edit by chatting with Claude Code
 preview, timeline and inspector, browser and local export, motion component library, templates and video
 styles, voice-over and music with your own keys, and the `agentcut` helper with its MCP tools.
 
-[Unreleased]: https://github.com/deifos/Agentcut/compare/v0.2.38...HEAD
+[Unreleased]: https://github.com/deifos/Agentcut/compare/v0.2.39...HEAD
+[0.2.39]: https://github.com/deifos/Agentcut/compare/v0.2.38...v0.2.39
 [0.2.38]: https://github.com/deifos/Agentcut/compare/13abdf2...v0.2.38
 [0.2.33]: https://github.com/deifos/Agentcut/compare/v0.2.32...v0.2.33
 [0.2.32]: https://github.com/deifos/Agentcut/compare/v0.2.31...v0.2.32

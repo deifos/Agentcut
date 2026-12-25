@@ -1,7 +1,7 @@
 {
   "name": "agentcut-desktop",
   "productName": "Agentcut",
-  "version": "0.2.38",
+  "version": "0.2.39",
   "private": true,
   "description": "Make videos with your coding agent, edit every layer.",
   "author": "Vlad Palacio",
